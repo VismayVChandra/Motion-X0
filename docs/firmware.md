@@ -71,7 +71,7 @@ Close the Arduino IDE, then from the `firmware` folder run:
 powershell -ExecutionPolicy Bypass -File flash-windows.ps1 -Port COM5
 ```
 
-It installs the board package and libraries, uploads the firmware and the web app. `firmware/motionx/data/` must exist first (`npm run build:device`).
+It installs the ESP32 core 3.x and libraries into `C:\motionx-build` (the compiler fails on paths with spaces, such as a user name with spaces), uploads the firmware and the web app. `firmware/motionx/data/` must exist first (`npm run build:device`).
 
 ## 2b. Flash with arduino-cli (exact commands, Windows)
 

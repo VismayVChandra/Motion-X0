@@ -4,11 +4,18 @@
 #   2. Motor unplugged from the ESC, or ESC battery disconnected.
 #   3. In this folder (the one that contains "motionx"), run:
 #        powershell -ExecutionPolicy Bypass -File flash-windows.ps1 -Port COM5
-#      (find your port in the Arduino IDE under Tools > Port, or Device Manager > Ports)
+#      (find your port in Device Manager > Ports (COM & LPT))
+#
+# Everything is installed under C:\motionx-build: the ESP32 compiler fails to load when its
+# path contains spaces (for example a Windows user name like "Firstname M Lastname").
 #
 # Not a medical device. Prototype. Use under supervision.
 
-param([Parameter(Mandatory = $true)][string]$Port)
+param(
+  [Parameter(Mandatory = $true)][string]$Port,
+  [string]$Root = 'C:\motionx-build',
+  [string]$CoreVersion = '3.3.13'   # firmware is written for the 3.x ESP32 core
+)
 $ErrorActionPreference = 'Stop'
 
 function Step($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
@@ -17,53 +24,66 @@ function Run($exe, [string[]]$argv) {
   if ($LASTEXITCODE -ne 0) { throw "Failed: $exe $($argv -join ' ')" }
 }
 
-$sketch = Join-Path $PSScriptRoot 'motionx'
-$data = Join-Path $sketch 'data'
-if (-not (Test-Path (Join-Path $sketch 'motionx.ino'))) { throw "motionx\motionx.ino not found next to this script." }
-if (-not (Test-Path (Join-Path $data 'index.html.gz'))) { throw "motionx\data\ is missing: build the web app (npm run build:device) or use the ready-made zip." }
+if ($Root -match '\s') { throw "-Root must not contain spaces: $Root" }
+$src = Join-Path $PSScriptRoot 'motionx'
+if (-not (Test-Path (Join-Path $src 'motionx.ino'))) { throw "motionx\motionx.ino not found next to this script." }
+if (-not (Test-Path (Join-Path $src 'data\index.html.gz'))) { throw "motionx\data\ is missing: build the web app (npm run build:device) or use the ready-made zip." }
 
-Step 'Finding arduino-cli (comes with the Arduino IDE 2)'
+Step "Preparing $Root (no spaces in any path)"
+foreach ($d in 'data', 'downloads', 'user', 'build', 'tmp', 'sketch') { New-Item -ItemType Directory -Force (Join-Path $Root $d) | Out-Null }
+$env:TMP = Join-Path $Root 'tmp'
+$env:TEMP = $env:TMP
+$sketch = Join-Path $Root 'sketch\motionx'
+if (Test-Path $sketch) { Remove-Item $sketch -Recurse -Force }
+Copy-Item $src $sketch -Recurse
+
+Step 'Finding arduino-cli'
 $cli = $null
 $candidates = @(
   (Get-Command arduino-cli -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
+  "$env:USERPROFILE\arduino-cli\arduino-cli.exe",
   "$env:ProgramFiles\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe",
   "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
 )
 foreach ($c in $candidates) { if ($c -and (Test-Path $c)) { $cli = $c; break } }
 if (-not $cli) {
-  Write-Host 'Not in the usual places, searching (this can take a minute)...'
-  $roots = @("$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Arduino15") | Where-Object { $_ -and (Test-Path $_) }
-  $found = Get-ChildItem $roots -Recurse -Filter 'arduino-cli.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($found) { $cli = $found.FullName }
+  Write-Host 'Not found, downloading arduino-cli...'
+  $dir = Join-Path $Root 'cli'
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  Invoke-WebRequest 'https://downloads.arduino.cc/arduino-cli/arduino-cli_latest_Windows_64bit.zip' -OutFile "$dir\cli.zip"
+  Expand-Archive "$dir\cli.zip" $dir -Force
+  $cli = "$dir\arduino-cli.exe"
 }
-if (-not $cli) { throw 'arduino-cli not found. Is the Arduino IDE 2 installed?' }
 Write-Host "Using $cli"
 
-# Use the IDE's own settings so libraries land where the IDE sees them.
-$cfgArgs = @()
-$ideCfg = "$env:USERPROFILE\.arduinoIDE\arduino-cli.yaml"
-if (Test-Path $ideCfg) { $cfgArgs = @('--config-file', $ideCfg) }
+# Own config file so nothing lives under the user profile path.
+$cfg = Join-Path $Root 'arduino-cli.yaml'
+Run $cli @('config', 'init', '--dest-file', $cfg, '--overwrite')
+$C = @('--config-file', $cfg)
+Run $cli ($C + @('config', 'set', 'directories.data', (Join-Path $Root 'data')))
+Run $cli ($C + @('config', 'set', 'directories.downloads', (Join-Path $Root 'downloads')))
+Run $cli ($C + @('config', 'set', 'directories.user', (Join-Path $Root 'user')))
+Run $cli ($C + @('config', 'set', 'board_manager.additional_urls', 'https://espressif.github.io/arduino-esp32/package_esp32_index.json'))
 
-Step 'Installing the ESP32 board package (skips if already there)'
-$url = 'https://espressif.github.io/arduino-esp32/package_esp32_index.json'
-Run $cli ($cfgArgs + @('core', 'update-index', '--additional-urls', $url))
-Run $cli ($cfgArgs + @('core', 'install', 'esp32:esp32', '--additional-urls', $url))
+Step "Installing the ESP32 board package $CoreVersion (first time: several minutes)"
+Run $cli ($C + @('core', 'update-index'))
+Run $cli ($C + @('core', 'install', "esp32:esp32@$CoreVersion"))
 
 Step 'Installing libraries'
-Run $cli ($cfgArgs + @('lib', 'install', 'ESP Async WebServer', 'Async TCP', 'ArduinoJson', 'IRremote'))
+Run $cli ($C + @('lib', 'install', 'ESP Async WebServer', 'Async TCP', 'ArduinoJson', 'IRremote'))
 
 Step "Compiling and uploading the firmware to $Port"
-Run $cli ($cfgArgs + @('compile', '--fqbn', 'esp32:esp32:esp32', '--upload', '-p', $Port, $sketch))
+Run $cli ($C + @('compile', '--fqbn', 'esp32:esp32:esp32', '--build-path', (Join-Path $Root 'build'), '--upload', '-p', $Port, $sketch))
 
 Step 'Uploading the web app (LittleFS)'
-$tools = "$env:LOCALAPPDATA\Arduino15\packages\esp32\tools"
+$tools = Join-Path $Root 'data\packages\esp32\tools'
 $mk = Get-ChildItem $tools -Recurse -Filter 'mklittlefs.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
 $esptool = Get-ChildItem $tools -Recurse -Filter 'esptool.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $mk) { throw "mklittlefs.exe not found under $tools" }
 if (-not $esptool) { throw "esptool.exe not found under $tools" }
-$img = Join-Path $env:TEMP 'motionx-littlefs.bin'
+$img = Join-Path $Root 'littlefs.bin'
 # Default 4MB partition table: filesystem at 0x290000, size 0x160000.
-Run $mk.FullName @('-c', $data, '-p', '256', '-b', '4096', '-s', '0x160000', $img)
+Run $mk.FullName @('-c', (Join-Path $sketch 'data'), '-p', '256', '-b', '4096', '-s', '0x160000', $img)
 Run $esptool.FullName @('--chip', 'esp32', '--port', $Port, '--baud', '921600', 'write_flash', '0x290000', $img)
 
 Step 'Done'
