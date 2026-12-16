@@ -18,27 +18,28 @@
 
 // ---------------------------------------------------------------- Pins (CHANGE to match your wiring)
 #define PIN_ESC      18   // ESC signal wire (servo-style PWM)
-#define PIN_IR       4    // IR receiver OUT pin (e.g. VS1838B / TSOP38238)
+#define PIN_IR       14   // IR receiver OUT pin (e.g. VS1838B / TSOP38238). 14 = the working prototype wiring
 #define PIN_HALL     27   // optional hall sensor on the crank (open-collector, active LOW)
 #define PIN_I2C_SDA  21   // optional INA219 current sensor
 #define PIN_I2C_SCL  22
 
 // ---------------------------------------------------------------- ESC pulse widths (CALIBRATE)
-// Standard hobby ESC: 1000 us = stop/idle, 2000 us = full throttle.
-// START CONSERVATIVE: the defaults below only reach ~16 % throttle at level 3.
-// Raise LEVEL_PULSE_US one step (10-20 us) at a time on the bench.
+// The prototype's ESC is BIDIRECTIONAL: 1500 us = stop, above 1500 = forward, BELOW 1500 = REVERSE.
+// (Never set ESC_STOP_US to 1000 on this ESC: that is full reverse.)
+// For a one-way ESC instead: ESC_STOP_US 1000, levels ~1080/1120/1160, ESC_MAX_US_LIMIT 1300.
+// Values below are the ones proven with the IR remote sketch. Change in small steps (5-10 us).
 #define ESC_FREQ_HZ        50       // 50 Hz servo frame (20 ms)
-#define ESC_STOP_US        1000     // motor stopped (also used during arming)
-#define ESC_MAX_US_LIMIT   1300     // hard ceiling: the firmware never outputs more than this
-#define ESC_ARM_MS         3000     // hold ESC_STOP_US this long after boot so the ESC arms
+#define ESC_STOP_US        1500     // motor stopped (also used during arming); bidirectional ESC neutral
+#define ESC_MAX_US_LIMIT   1640     // hard ceiling: the firmware never outputs more than this
+#define ESC_ARM_MS         4000     // hold ESC_STOP_US this long after boot so the ESC arms
 
 // Pulse width reached at each speed level (index 0 = stop, must equal ESC_STOP_US).
 // Between levels the output is ramped smoothly (see RAMP_* below).
 static const uint16_t LEVEL_PULSE_US[4] = {
   ESC_STOP_US,  // 0: stop
-  1080,         // 1: Gentle   <- calibrate: the lowest pulse where the motor turns smoothly
-  1120,         // 2: Steady
-  1160          // 3: Brisk
+  1600,         // 1: Gentle   <- calibrate: the lowest pulse where the motor turns smoothly
+  1615,         // 2: Steady
+  1625          // 3: Brisk
 };
 
 // ---------------------------------------------------------------- Safety (matches docs/protocol.md)
