@@ -30,6 +30,12 @@ $candidates = @(
   "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
 )
 foreach ($c in $candidates) { if ($c -and (Test-Path $c)) { $cli = $c; break } }
+if (-not $cli) {
+  Write-Host 'Not in the usual places, searching (this can take a minute)...'
+  $roots = @("$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Arduino15") | Where-Object { $_ -and (Test-Path $_) }
+  $found = Get-ChildItem $roots -Recurse -Filter 'arduino-cli.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($found) { $cli = $found.FullName }
+}
 if (-not $cli) { throw 'arduino-cli not found. Is the Arduino IDE 2 installed?' }
 Write-Host "Using $cli"
 
