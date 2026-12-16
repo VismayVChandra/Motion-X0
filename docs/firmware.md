@@ -63,6 +63,16 @@ This writes `firmware/motionx/data/` (about 50 KB gzipped). In this build Demo m
 6. **Upload** the sketch.
 7. **Upload the web app:** install the [arduino-littlefs-upload](https://github.com/earlephilhower/arduino-littlefs-upload) plugin (copy the `.vsix` to `~/.arduinoIDE/plugins/`, restart the IDE). Close the Serial Monitor, press **Ctrl+Shift+P** → **Upload LittleFS to Pico/ESP8266/ESP32**. It uploads `firmware/motionx/data/`.
 
+## 2a+. One script for everything (Windows)
+
+Close the Arduino IDE, then from the `firmware` folder run:
+
+```bash
+powershell -ExecutionPolicy Bypass -File flash-windows.ps1 -Port COM5
+```
+
+It installs the board package and libraries, uploads the firmware and the web app. `firmware/motionx/data/` must exist first (`npm run build:device`).
+
 ## 2b. Flash with arduino-cli (exact commands, Windows)
 
 The Arduino IDE ships `arduino-cli`. Replace `COM5` with your port (`arduino-cli board list`).
