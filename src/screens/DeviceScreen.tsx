@@ -6,6 +6,7 @@ import type { DeviceState, Level } from '../device/types';
 import { t } from '../i18n';
 import { settingsStore } from '../store/settings';
 import { Icon } from '../ui/Icon';
+import { OpenDeviceApp } from '../ui/OpenDeviceApp';
 import { Switch } from '../ui/controls';
 import { levelName } from '../ui/session-bits';
 import { isNotReadyFault } from '../session/runner';
@@ -66,6 +67,8 @@ function ConnectView() {
           </li>
         </ol>
       )}
+
+      {!demo && <OpenDeviceApp />}
 
       {searching && (
         <div class="card status-card" role="status">

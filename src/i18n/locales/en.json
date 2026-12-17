@@ -121,6 +121,8 @@
     "step2": "Join the “MOTION-X” Wi-Fi",
     "step2hint": "If your phone says “no internet”, choose to stay connected.",
     "step3": "Come back here. The app connects by itself.",
+    "openDeviceApp": "Open {url}",
+    "openDeviceAppHint": "Join the “MOTION-X” Wi-Fi first, then tap to open the app from the machine.",
     "startingDemo": "Starting demo device…",
     "looking": "Looking for MOTION-X…",
     "autoRetry": "Auto-reconnect is on",
