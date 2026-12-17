@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSocket } from './fakeSocket';
 import { isMixedContent, RealDevice } from './real';
-import { displayDeviceAddress, normalizeDeviceUrl } from './url';
+import { deviceAppUrl, displayDeviceAddress, isServedByDevice, normalizeDeviceUrl } from './url';
 
 const factory = (url: string) => new FakeSocket(url);
 const STATE = { type: 'state', level: 1, running: true, rpm: 15, current: null, fault: null };
@@ -119,5 +119,19 @@ describe('device address', () => {
   it('displays the short form for the default path', () => {
     expect(displayDeviceAddress('ws://192.168.4.1/ws')).toBe('192.168.4.1');
     expect(displayDeviceAddress('ws://10.0.0.5/socket')).toBe('ws://10.0.0.5/socket');
+  });
+});
+
+describe('device app link', () => {
+  it('turns the WebSocket address into the page the device serves', () => {
+    expect(deviceAppUrl('ws://192.168.4.1/ws')).toBe('http://192.168.4.1/');
+    expect(deviceAppUrl('ws://motionx.local:81/ws')).toBe('http://motionx.local:81/');
+    expect(deviceAppUrl('wss://10.0.0.5/ws')).toBe('https://10.0.0.5/');
+    expect(deviceAppUrl('not a url')).toBeNull();
+  });
+
+  it('knows when this page already comes from the device', () => {
+    expect(isServedByDevice('ws://192.168.4.1/ws', '192.168.4.1')).toBe(true);
+    expect(isServedByDevice('ws://192.168.4.1/ws', 'motion-x.vercel.app')).toBe(false);
   });
 });

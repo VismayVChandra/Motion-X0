@@ -30,7 +30,7 @@ The ESP32 sketch is in [`firmware/motionx/`](../firmware/motionx):
 |---|---|---|
 | ESC signal (white/yellow) | GPIO 18 | **Connect ESC ground to ESP32 GND** (common ground). |
 | ESC +5 V (BEC red wire) | not connected | Power the ESP32 from USB or its own 5 V supply unless you know the BEC is clean 5 V. |
-| IR receiver (VS1838B/TSOP38238) OUT | GPIO 4 | VCC → 3.3 V, GND → GND. |
+| IR receiver (VS1838B/TSOP38238) OUT | GPIO 14 | VCC → 3.3 V, GND → GND. |
 | Hall sensor (optional) | GPIO 27 | Open-collector to GND, internal pull-up used. Set `USE_HALL_RPM 1`. |
 | INA219 (optional) | SDA 21, SCL 22 | 3.3 V supply. Set `USE_INA219 1` and install "Adafruit INA219". |
 
@@ -62,6 +62,16 @@ This writes `firmware/motionx/data/` (about 50 KB gzipped). In this build Demo m
 5. **Tools:** Board **ESP32 Dev Module**, Partition Scheme **Default 4MB with spiffs**, Port **your COM port**.
 6. **Upload** the sketch.
 7. **Upload the web app:** install the [arduino-littlefs-upload](https://github.com/earlephilhower/arduino-littlefs-upload) plugin (copy the `.vsix` to `~/.arduinoIDE/plugins/`, restart the IDE). Close the Serial Monitor, press **Ctrl+Shift+P** → **Upload LittleFS to Pico/ESP8266/ESP32**. It uploads `firmware/motionx/data/`.
+
+## 2a+. One script for everything (Windows)
+
+Close the Arduino IDE, then from the `firmware` folder run:
+
+```bash
+powershell -ExecutionPolicy Bypass -File flash-windows.ps1 -Port COM5
+```
+
+It installs the ESP32 core 3.x and libraries into `C:\motionx-build` (the compiler fails on paths with spaces, such as a user name with spaces), uploads the firmware and the web app. `firmware/motionx/data/` must exist first (`npm run build:device`).
 
 ## 2b. Flash with arduino-cli (exact commands, Windows)
 
@@ -114,7 +124,7 @@ pio device monitor
 ```
 MOTION-X firmware 0.6.0
 Not a medical device. Prototype. Use under supervision.
-[esc] arming: holding 1000 us for 3000 ms
+[esc] arming: holding 1500 us for 4000 ms
 [wifi] AP "MOTION-X" at 192.168.4.1
 [http] ready: open http://192.168.4.1
 [esc] armed
@@ -143,9 +153,9 @@ Tick every line in order. **Stop at the first failure** and fix it before going 
 - [ ] A2. Phone sees Wi-Fi **MOTION-X**, joins with the password from `config.h`.
 - [ ] A3. `http://192.168.4.1` opens the app; the badge shows **Connected** (not Demo mode).
 - [ ] A4. `curl http://192.168.4.1/api/state` returns `"level":0,"running":false`.
-- [ ] A5. With a servo tester/oscilloscope on GPIO 18: 50 Hz, 1000 µs at idle.
+- [ ] A5. With a servo tester/oscilloscope on GPIO 18: 50 Hz, 1500 µs (ESC_STOP_US) at idle.
 - [ ] A6. Press Start at level 3: pulse rises **gradually** (≥ 4 s) to `LEVEL_PULSE_US[3]`, never above `ESC_MAX_US_LIMIT`.
-- [ ] A7. Emergency Stop in the app: pulse drops to 1000 µs **immediately**; app shows "Emergency stop is on"; Start is refused until Reset.
+- [ ] A7. Emergency Stop in the app: pulse drops to 1500 µs (ESC_STOP_US) **immediately**; app shows "Emergency stop is on"; Start is refused until Reset.
 
 ### B. Motor on the bench, NOT coupled to the mechanism
 Clamp the motor firmly. Nothing attached to the shaft. Hands clear. Supervisor present.

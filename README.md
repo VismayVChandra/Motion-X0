@@ -26,7 +26,7 @@ The ESP32 runs its own Wi-Fi hotspot (`MOTION-X`) and serves the app at `http://
 - **Sessions:** duration, level and pattern (constant, warm-up/hold/cool-down, intervals); countdown ring, cycle count; comfort check (1–10) with advice at 7+; every session saved.
 - **Therapist:** plan editor (level, duration, sessions per day), adherence, comfort trend, high scores to review.
 - **Progress:** minutes per day, weekly adherence, comfort trend charts (hand-rolled SVG), streaks.
-- **Access:** English and हिन्दी (add Kannada with one JSON file), Simple mode, high contrast, voice prompts, 48 px+ touch targets.
+- **Access:** English, हिन्दी and ಕನ್ನಡ (add another language with one JSON file), Simple mode, high contrast, voice prompts, 48 px+ touch targets.
 - **Report:** one-page printable session report (saves as PDF).
 - **Offline:** installable PWA on HTTPS; served from the ESP32 flash on the device (~50 KB gzipped).
 
@@ -55,7 +55,7 @@ ESP32 + hobby ESC + motor + IR receiver (optional hall sensor and INA219). Firmw
 - [docs/protocol.md](docs/protocol.md): device protocol (JSON over WebSocket)
 - [docs/architecture.md](docs/architecture.md): structure and key decisions
 - [docs/firmware.md](docs/firmware.md): ESP32 firmware, upload, calibration, bench checklist
-- [docs/i18n.md](docs/i18n.md): languages, and how to add Kannada
+- [docs/i18n.md](docs/i18n.md): languages, and how to add another one
 
 ## Project layout
 

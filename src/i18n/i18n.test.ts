@@ -33,9 +33,11 @@ const DYNAMIC_KEYS = [
 ];
 
 describe('locale files', () => {
-  it('English and Hindi are both installed, English first', () => {
-    expect(LANGUAGES.map((l) => l.code)).toEqual(['en', 'hi']);
+  it('English, Hindi and Kannada are installed, English first', () => {
+    expect(LANGUAGES.map((l) => l.code).sort()).toEqual(['en', 'hi', 'kn']);
+    expect(LANGUAGES[0].code).toBe('en');
     expect(LOCALES.hi.meta).toMatchObject({ name: 'हिन्दी', locale: 'hi-IN' });
+    expect(LOCALES.kn.meta).toMatchObject({ name: 'ಕನ್ನಡ', locale: 'kn-IN', speech: 'kn-IN' });
   });
 
   it.each(Object.keys(LOCALES).filter((c) => c !== 'en'))('%s has exactly the same keys as English', (code) => {
@@ -73,6 +75,9 @@ describe('locale files', () => {
     expect(offenders).toEqual([]);
     const hiBanned = /(इलाज|उपचार|निदान|ठीक कर)/;
     expect(Object.entries(LOCALES.hi.dict).filter(([, v]) => hiBanned.test(v))).toEqual([]);
+    // treatment, diagnosis, cure
+    const knBanned = /(ಚಿಕಿತ್ಸೆ|ರೋಗನಿರ್ಣಯ|ಗುಣಪಡಿಸ)/;
+    expect(Object.entries(LOCALES.kn.dict).filter(([, v]) => knBanned.test(v))).toEqual([]);
   });
 });
 

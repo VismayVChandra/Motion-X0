@@ -8,6 +8,7 @@ import { planStore } from '../store/plan';
 import { sessionStore } from '../store/sessions';
 import { settingsStore, type Role, type ThemePref } from '../store/settings';
 import { Icon, type IconName } from '../ui/Icon';
+import { OpenDeviceApp } from '../ui/OpenDeviceApp';
 import { Seg, Switch } from '../ui/controls';
 import { speak, voiceSupported } from '../voice/voice';
 
@@ -99,6 +100,7 @@ export function Settings() {
               {addrError}
             </span>
           )}
+          {!addrError && <OpenDeviceApp />}
         </div>
       </section>
 

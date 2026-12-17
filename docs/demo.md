@@ -44,7 +44,7 @@ After the demo: **Device → Reset emergency stop** (it stays latched on purpose
 ## Optional extras (only if asked or time allows)
 
 - **Connection drop (Demo mode):** Device → Demo tools → *Simulate connection drop*. The alarm appears within 2 s and the motor stops.
-- **Hindi:** Settings → Language → हिन्दी. Everything, including voice prompts and the report, switches.
+- **Hindi / Kannada:** Settings → Language → हिन्दी or ಕನ್ನಡ. Everything, including voice prompts and the report, switches.
 - **Simple mode:** Settings → Simple mode. One screen with huge Start/Stop buttons for low vision or low dexterity.
 - **IR remote:** keys 0/1/2/3 still control the machine without the app.
 

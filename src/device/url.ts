@@ -27,3 +27,26 @@ export function displayDeviceAddress(wsUrl: string): string {
     return wsUrl;
   }
 }
+
+/**
+ * The web address of the app served by the device ("http://192.168.4.1/") for a WebSocket URL.
+ * Returns null if the URL cannot be read.
+ */
+export function deviceAppUrl(wsUrl: string): string | null {
+  try {
+    const url = new URL(wsUrl);
+    if (url.protocol !== 'ws:' && url.protocol !== 'wss:') return null;
+    return `${url.protocol === 'wss:' ? 'https' : 'http'}://${url.host}/`;
+  } catch {
+    return null;
+  }
+}
+
+/** True when this page is already the app served by the device (same host), so no link is needed. */
+export function isServedByDevice(wsUrl: string, pageHost = typeof location === 'undefined' ? '' : location.host): boolean {
+  try {
+    return new URL(wsUrl).host === pageHost;
+  } catch {
+    return false;
+  }
+}
