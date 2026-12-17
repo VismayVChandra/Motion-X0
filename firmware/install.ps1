@@ -37,6 +37,7 @@ if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work | Out-Null
 $zip = Join-Path $work 'motionx.zip'
 Invoke-WebRequest "https://github.com/$Repo/archive/refs/heads/$Branch.zip" -OutFile $zip -UseBasicParsing
+Unblock-File $zip   # no "downloaded from the internet" mark on the extracted scripts
 Expand-Archive $zip $work -Force
 $top = Get-ChildItem $work -Directory | Select-Object -First 1
 $fw = Join-Path $top.FullName 'firmware'
@@ -45,5 +46,6 @@ Write-Host "Extracted to $($top.FullName)"
 
 # ---------------------------------------------------------------- 3. Flash (tools are installed on first run)
 $env:Path += ";$env:USERPROFILE\arduino-cli"
+Get-ChildItem "$env:USERPROFILE\arduino-cli" -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
 & powershell -ExecutionPolicy Bypass -File (Join-Path $fw 'flash-windows.ps1') -Port $Port
 if ($LASTEXITCODE -ne 0) { throw 'Flashing failed: see the messages above.' }
