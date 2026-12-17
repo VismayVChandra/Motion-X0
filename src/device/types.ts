@@ -3,7 +3,7 @@ export type Level = 0 | 1 | 2 | 3;
 
 export type FaultCode = 'estop' | 'heartbeat_timeout' | 'esc_not_armed' | (string & {});
 
-export type ControlSource = 'app' | 'ir' | 'none';
+export type ControlSource = 'app' | 'ir' | 'keypad' | 'none';
 
 /** App → device commands (see docs/protocol.md). */
 export type Command =

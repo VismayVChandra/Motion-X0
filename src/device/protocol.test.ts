@@ -75,3 +75,12 @@ describe('encodeState', () => {
     expect(parseDeviceMessage(encodeState(state))).toEqual(state);
   });
 });
+
+describe('control source', () => {
+  it('accepts the keypad on the machine as a source', () => {
+    const s = parseDeviceMessage(
+      '{"type":"state","v":1,"level":2,"target_level":2,"running":true,"rpm":null,"current":null,"fault":null,"source":"keypad"}',
+    );
+    expect(s?.source).toBe('keypad');
+  });
+});
