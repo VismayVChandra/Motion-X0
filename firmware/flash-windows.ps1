@@ -87,7 +87,14 @@ if (-not $esptool) { throw "esptool.exe not found under $tools" }
 $img = Join-Path $Root 'littlefs.bin'
 # Default 4MB partition table: filesystem at 0x290000, size 0x160000.
 Run $mk.FullName @('-c', (Join-Path $sketch 'data'), '-p', '256', '-b', '4096', '-s', '0x160000', $img)
-Run $esptool.FullName @('--chip', 'esp32', '--port', $Port, '--baud', '921600', 'write_flash', '0x290000', $img)
+& $esptool.FullName --chip esp32 --port $Port --baud 921600 write_flash 0x290000 $img
+if ($LASTEXITCODE -ne 0) {
+  # Some boards do not drop into download mode on their own for a second upload in a row.
+  Write-Host "`nThe ESP32 did not enter upload mode." -ForegroundColor Yellow
+  Write-Host 'Press and HOLD the BOOT button on the ESP32, then press Enter here. Let go when "Writing at" appears.' -ForegroundColor Yellow
+  Read-Host | Out-Null
+  Run $esptool.FullName @('--chip', 'esp32', '--port', $Port, '--baud', '460800', 'write_flash', '0x290000', $img)
+}
 
 Step 'Done'
 Write-Host 'Open the Arduino IDE Serial Monitor at 115200 baud and press EN/reset on the ESP32.'
