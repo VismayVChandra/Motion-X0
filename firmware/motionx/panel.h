@@ -84,7 +84,7 @@ static void onKey(char k, uint32_t now) {
       }
     } else if (k == '#') {
       if (entryMin < 1 || entryMin > TIMER_MAX_MIN) {
-        showMessage("Enter 1-60 min", "then press #", 2500);
+        showMessage("Enter 1 to 60", "minutes, then #", 2500);
         entryMin = 0;
         entryDigits = 0;
       } else if (!canStart()) {
@@ -134,7 +134,7 @@ static void onKey(char k, uint32_t now) {
     case '*':
       break;  // back
     default:
-      if (k >= '4' && k <= '9') showMessage("Speeds are 1-3", "A = timer", 2000);
+      if (k >= '4' && k <= '9') showMessage("Speeds: 1 2 3", "Timer: press A", 2000);
       break;
   }
 }
@@ -174,54 +174,54 @@ static void render(uint32_t now, char *l1, char *l2) {
     return;
   }
   if (mode == MODE_ENTRY) {
-    snprintf(l1, n, "Timer L%u: min?", chosenLevel);
-    if (entryDigits == 0) snprintf(l2, n, "> __   #go *back");
-    else snprintf(l2, n, "> %-2u   #go *del", entryMin);
+    snprintf(l1, n, "Timer: Level %u", chosenLevel);
+    if (entryDigits == 0) snprintf(l2, n, "Min: __    # Go");
+    else snprintf(l2, n, "Min: %-2u    # Go", entryMin);
     return;
   }
   if (mode == MODE_WIFI) {
     if (((now - modeStartMs) / 4000) % 2 == 0) {  // two pages, 4 s each
-      snprintf(l1, n, "WiFi %s", AP_SSID);
-      snprintf(l2, n, "Pass %s", AP_PASSWORD);
+      snprintf(l1, n, "WiFi: %s", AP_SSID);
+      snprintf(l2, n, "Pass: %s", AP_PASSWORD);
     } else {
-      snprintf(l1, n, "Then open:");
+      snprintf(l1, n, "Open in browser");
       snprintf(l2, n, "192.168.4.1");
     }
     return;
   }
   if (mode == MODE_INFO) {
-    snprintf(l1, n, "FW %s App:%s", FW_VERSION, appClientCount() ? "on" : "off");
-    if (rpmAvailable) snprintf(l2, n, "Pedal %.0f rpm", rpmValue);
+    snprintf(l1, n, "FW %s App %s", FW_VERSION, appClientCount() ? "On" : "Off");
+    if (rpmAvailable) snprintf(l2, n, "Speed: %.0f rpm", rpmValue);
     else snprintf(l2, n, "No speed sensor");
     return;
   }
   if (motor.fault == FAULT_HEARTBEAT) {
-    snprintf(l1, n, "Link lost: STOP");
-    snprintf(l2, n, "1-3 to restart");
+    snprintf(l1, n, "Phone link lost");
+    snprintf(l2, n, "Stopped  1-3 Go");
     return;
   }
   if (motor.target == 0 && motorRunning()) {
     snprintf(l1, n, "Stopping...");
-    snprintf(l2, n, "Level %u > 0", reachedLevel());
+    snprintf(l2, n, "Please wait");
     return;
   }
   if (motorRunning() || motor.target > 0) {
     const uint8_t now_l = reachedLevel();
-    if (now_l != motor.target) snprintf(l1, n, "Level %u > %u", now_l, motor.target);
-    else snprintf(l1, n, "Level %u %s", motor.target, levelName(motor.target));
+    if (now_l != motor.target) snprintf(l1, n, "Level %u -> %u", now_l, motor.target);
+    else snprintf(l1, n, "Level %u  %s", motor.target, levelName(motor.target));
     if (timerActive) {
       const int32_t ms = (int32_t)(timerEndMs - now);
       const uint32_t left = ms > 0 ? ((uint32_t)ms + 999) / 1000 : 0;
       snprintf(l2, n, "Time left %02u:%02u", (unsigned)((left / 60) % 100), (unsigned)(left % 60));
     } else if (motor.source == SRC_APP) {
-      snprintf(l2, n, "App   D=stop");
+      snprintf(l2, n, "Via App  D Stop");
     } else {
-      snprintf(l2, n, "Running D=stop");
+      snprintf(l2, n, "Running  D Stop");
     }
     return;
   }
-  snprintf(l1, n, "MOTION-X  Ready");
-  snprintf(l2, n, "1-3 go  A=timer");
+  snprintf(l1, n, "MOTION-X   Ready");
+  snprintf(l2, n, "1-3 Go  A Timer");
 }
 
 // ---------------------------------------------------------------- Keypad hardware

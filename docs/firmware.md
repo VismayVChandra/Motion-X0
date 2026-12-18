@@ -176,7 +176,7 @@ pio device monitor
 ## 3. First boot: what the serial log should say (115200 baud)
 
 ```
-MOTION-X firmware 0.7.0
+MOTION-X firmware 0.7.1
 Not a medical device. Prototype. Use under supervision.
 [esc] arming: holding 1500 us for 4000 ms
 [lcd] found at 0x27

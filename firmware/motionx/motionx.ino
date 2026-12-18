@@ -37,7 +37,7 @@
 Adafruit_INA219 ina219;
 #endif
 
-static const char *FW_VERSION = "0.7.0";
+static const char *FW_VERSION = "0.7.1";
 
 // ---------------------------------------------------------------- Motor state (loop task only)
 enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR, SRC_KEYPAD };
