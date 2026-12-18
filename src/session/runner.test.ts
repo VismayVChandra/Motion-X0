@@ -102,6 +102,37 @@ describe('SessionRunner', () => {
     expect(runner.pauseReason.value).toBe('device_stopped');
   });
 
+  it('resumes by itself when the IR remote starts the motor again after stopping it', async () => {
+    runner.start({ durationSec: 300, level: 2, pattern: 'constant' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    ctrl.sim()!.pressIr(0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(runner.status.value).toBe('paused');
+    const frozen = runner.activeMs.value;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(runner.activeMs.value).toBe(frozen); // timer stays paused while stopped
+
+    ctrl.sim()!.pressIr(1); // started again at the machine
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(runner.status.value).toBe('running');
+    expect(runner.pauseReason.value).toBeNull();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(runner.activeMs.value).toBeGreaterThan(frozen + 4_000); // timer runs again
+    expect(ctrl.state.value?.targetLevel).toBe(2); // the plan's level
+    expect(ctrl.state.value?.source).toBe('app');
+  });
+
+  it('does not resume a pause the user chose in the app when the remote is pressed', async () => {
+    runner.start({ durationSec: 300, level: 2, pattern: 'constant' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    runner.pause();
+    await vi.advanceTimersByTimeAsync(3_000);
+    ctrl.sim()!.pressIr(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(runner.status.value).toBe('paused');
+    expect(runner.pauseReason.value).toBe('user');
+  });
+
   it('re-sends the level if the device target is changed by something else', async () => {
     runner.start({ durationSec: 300, level: 2, pattern: 'constant' });
     await vi.advanceTimersByTimeAsync(5_000);
