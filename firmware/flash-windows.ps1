@@ -51,10 +51,13 @@ if (-not $cli) {
   $dir = Join-Path $Root 'cli'
   New-Item -ItemType Directory -Force $dir | Out-Null
   Invoke-WebRequest 'https://downloads.arduino.cc/arduino-cli/arduino-cli_latest_Windows_64bit.zip' -OutFile "$dir\cli.zip"
+  Unblock-File "$dir\cli.zip"
   Expand-Archive "$dir\cli.zip" $dir -Force
   $cli = "$dir\arduino-cli.exe"
 }
 Write-Host "Using $cli"
+# Windows marks downloaded files ("Mark of the Web"); Smart App Control can then refuse to run them.
+Unblock-File $cli -ErrorAction SilentlyContinue
 
 # Own config file so nothing lives under the user profile path.
 $cfg = Join-Path $Root 'arduino-cli.yaml'

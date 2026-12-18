@@ -158,7 +158,20 @@ export class SessionRunner {
     const now = Date.now();
     const dt = Math.min(MAX_TICK_GAP_MS, Math.max(0, now - this.lastTick));
     this.lastTick = now;
-    if (status === 'paused') return;
+    if (status === 'paused') {
+      // Stopped at the machine, then started again at the machine (IR remote or keypad):
+      // carry on with the session. The app then sets the speed its plan asks for.
+      if (
+        this.pauseReason.peek() === 'device_stopped' &&
+        st &&
+        st.targetLevel > 0 &&
+        (st.source === 'ir' || st.source === 'keypad') &&
+        this.device.link.peek() === 'connected'
+      ) {
+        this.resume();
+      }
+      return;
+    }
 
     if (this.device.link.peek() !== 'connected') {
       this.pauseFor('connection');

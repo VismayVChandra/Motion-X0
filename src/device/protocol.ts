@@ -54,7 +54,7 @@ function numberOrNull(value: unknown): number | null | undefined {
 }
 
 function isSource(value: unknown): value is ControlSource {
-  return value === 'app' || value === 'ir' || value === 'none';
+  return value === 'app' || value === 'ir' || value === 'keypad' || value === 'none';
 }
 
 /**

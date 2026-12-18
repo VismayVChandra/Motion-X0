@@ -6,6 +6,7 @@
 //  - ESC output with arming sequence, ramp limiting and a hard pulse ceiling
 //  - 2 s heartbeat timeout while the app controls the motor
 //  - IR remote still works: 0 = stop, 1/2/3 = speed levels
+//  - Optional on-machine panel: 16x2 I2C LCD + 4x4 keypad with a session timer (panel.h)
 //  - Optional telemetry: hall-sensor rpm, INA219 current (report null when absent)
 //
 //  Safety authority lives HERE, not in the app: boot stopped, ramp, timeout, e-stop latch.
@@ -25,16 +26,21 @@
 #include <IRremote.hpp>
 #include "config.h"
 
-#if USE_INA219
+#if USE_INA219 || USE_LCD
 #include <Wire.h>
+#endif
+#if USE_LCD
+#include "lcd_i2c.h"
+#endif
+#if USE_INA219
 #include <Adafruit_INA219.h>
 Adafruit_INA219 ina219;
 #endif
 
-static const char *FW_VERSION = "0.6.0";
+static const char *FW_VERSION = "0.7.0";
 
 // ---------------------------------------------------------------- Motor state (loop task only)
-enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR };
+enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR, SRC_KEYPAD };
 enum Fault : uint8_t { FAULT_NONE, FAULT_ESTOP, FAULT_HEARTBEAT, FAULT_NOT_ARMED };
 
 struct Motor {
@@ -199,7 +205,7 @@ static const char *faultName(Fault f) {
 }
 
 static const char *sourceName(Source s) {
-  return s == SRC_APP ? "app" : s == SRC_IR ? "ir" : "none";
+  return s == SRC_APP ? "app" : s == SRC_IR ? "ir" : s == SRC_KEYPAD ? "keypad" : "none";
 }
 
 static String stateJson() {
@@ -304,6 +310,10 @@ static void pollIr() {
   IrReceiver.resume();
 }
 
+// ---------------------------------------------------------------- On-machine panel (LCD + keypad)
+static uint32_t appClientCount() { return ws.count(); }
+#include "panel.h"
+
 // ---------------------------------------------------------------- Telemetry
 #if USE_HALL_RPM
 static void IRAM_ATTR onHallPulse() {
@@ -353,8 +363,18 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(PIN_HALL), onHallPulse, FALLING);
   Serial.println(F("[telemetry] hall rpm enabled"));
 #endif
-#if USE_INA219
+#if USE_INA219 || USE_LCD
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
+  Wire.setClock(100000);
+#endif
+#if USE_LCD
+  panel::lcdBegin();
+#endif
+#if USE_KEYPAD
+  panel::keypadBegin();
+  Serial.println(F("[keypad] ready: 1-3 speed, 0/D stop, A timer, B Wi-Fi, C info"));
+#endif
+#if USE_INA219
   currentAvailable = ina219.begin();
   Serial.printf("[telemetry] INA219 %s\n", currentAvailable ? "found" : "NOT found (current = null)");
 #endif
@@ -429,6 +449,10 @@ void loop() {
   pollIr();
 
   const uint32_t now = millis();
+#if USE_KEYPAD
+  if (panel::keypadPoll(now)) broadcastState();
+#endif
+  panel::tick(now);
   const uint32_t dt = now - lastStepMs;
   if (dt >= 10) {
     motorStep(dt);
@@ -448,6 +472,10 @@ void loop() {
     lastKey = key;
     lastBroadcastMs = now;
   }
+
+#if USE_LCD
+  panel::lcdUpdate(now);
+#endif
 
   if (now - lastCleanupMs >= 1000) {
     ws.cleanupClients(AP_MAX_CLIENTS);

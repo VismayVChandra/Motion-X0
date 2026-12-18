@@ -20,7 +20,7 @@
 #define PIN_ESC      18   // ESC signal wire (servo-style PWM)
 #define PIN_IR       14   // IR receiver OUT pin (e.g. VS1838B / TSOP38238). 14 = the working prototype wiring
 #define PIN_HALL     27   // optional hall sensor on the crank (open-collector, active LOW)
-#define PIN_I2C_SDA  21   // optional INA219 current sensor
+#define PIN_I2C_SDA  21   // I2C bus: 16x2 LCD backpack, optional INA219 current sensor
 #define PIN_I2C_SCL  22
 
 // ---------------------------------------------------------------- ESC pulse widths (CALIBRATE)
@@ -67,3 +67,19 @@ static const uint16_t LEVEL_PULSE_US[4] = {
 #ifndef USE_INA219
 #define USE_INA219     0            // needs the "Adafruit INA219" library when enabled
 #endif
+
+// ---------------------------------------------------------------- On-machine panel: 16x2 LCD + 4x4 keypad
+// Both are optional: with nothing connected the firmware simply finds no LCD and no key presses.
+#ifndef USE_LCD
+#define USE_LCD      1              // 16x2 LCD with an I2C backpack (PCF8574) on PIN_I2C_SDA / PIN_I2C_SCL
+#endif
+#define LCD_I2C_ADDR 0              // 0 = find it automatically (usually 0x27 or 0x3F)
+
+#ifndef USE_KEYPAD
+#define USE_KEYPAD   1              // 4x4 membrane keypad (8-pin ribbon)
+#endif
+// Ribbon pins 1-4 are the rows (1 2 3 A / 4 5 6 B / 7 8 9 C / * 0 # D), pins 5-8 the columns.
+// Pin 1 is the leftmost with the keys facing you. If keys come out wrong, swap the two arrays.
+static const uint8_t KEYPAD_ROW_PINS[4] = {13, 16, 17, 19};
+static const uint8_t KEYPAD_COL_PINS[4] = {23, 25, 26, 33};   // must support INPUT_PULLUP (not 34-39)
+#define TIMER_MAX_MIN  60           // longest session the keypad timer accepts

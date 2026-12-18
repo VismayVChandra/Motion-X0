@@ -22,6 +22,7 @@ The ESP32 runs its own Wi-Fi hotspot (`MOTION-X`) and serves the app at `http://
 ## Features
 
 - **Device control:** connect with auto-reconnect, start/stop, speed levels 1–3 with gentle ramps, live rpm/current.
+- **On the machine:** IR remote, plus an optional 16x2 LCD and 4x4 keypad with a session timer, so it works without a phone.
 - **Safety:** emergency Stop on every screen, 500 ms heartbeat, "Connection lost: motor stopped", firmware-side ramping, timeout and e-stop latch.
 - **Sessions:** duration, level and pattern (constant, warm-up/hold/cool-down, intervals); countdown ring, cycle count; comfort check (1–10) with advice at 7+; every session saved.
 - **Therapist:** plan editor (level, duration, sessions per day), adherence, comfort trend, high scores to review.
@@ -47,7 +48,7 @@ Open the app, keep **Demo mode** on, and follow the in-app **Quick start** (Sett
 
 ## Hardware
 
-ESP32 + hobby ESC + motor + IR receiver (optional hall sensor and INA219). Firmware, wiring, upload commands and the bench test checklist: **[docs/firmware.md](docs/firmware.md)**.
+ESP32 + hobby ESC + motor + IR receiver (optional 16x2 LCD + 4x4 keypad, hall sensor and INA219). Firmware, wiring, upload commands and the bench test checklist: **[docs/firmware.md](docs/firmware.md)**.
 
 ## Docs
 

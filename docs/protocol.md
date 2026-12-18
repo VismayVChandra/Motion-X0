@@ -40,7 +40,7 @@ Unknown or malformed messages are ignored. They do **not** count as a heartbeat.
 | `rpm` | number \| null | Crank rpm from the hall sensor; `null` when no sensor is fitted. |
 | `current` | number \| null | Motor current in amps from the INA219; `null` when absent. |
 | `fault` | string \| null | Latched fault code, or `null`. |
-| `source` | `"app"` \| `"ir"` \| `"none"` | Who issued the last motion command. |
+| `source` | `"app"` \| `"ir"` \| `"keypad"` \| `"none"` | Who issued the last motion command (`"keypad"`: the 4x4 keypad on the machine). |
 
 Sent about once per second, and immediately after any change (level reached, command accepted, fault set or cleared).
 
@@ -59,9 +59,12 @@ The app must accept messages that lack `v`, `target_level` or `source` (an older
 - While a session runs (the app is in control), the app sends `{"cmd":"ping"}` every **500 ms**. Any valid command also counts as a heartbeat.
 - If the app is in control (`source = "app"`, motor running) and the device hears **no valid message for 2 s**, it stops the motor (fast ramp to 0) and sets `fault = "heartbeat_timeout"`.
 - If the app sees no `state` message for 2 s, it shows **"Connection lost, motor stopped"**. It knows the device will have stopped by itself.
-- The timeout does not apply when the IR remote started the motor (`source = "ir"`). The remote is a separate, local control.
+- The timeout does not apply when the IR remote or the keypad started the motor (`source = "ir"` or `"keypad"`). They are separate, local controls.
 
-## IR remote vs app
+## IR remote and keypad vs app
+
+The keypad on the machine follows the same rules as the IR remote below (`source = "keypad"`). Its timer is kept by the firmware: it stops the motor when time is up, and ends if anyone stops the motor or the app takes control.
+
 
 - IR `0` (stop) always wins, whoever started the motor.
 - An IR speed key takes control: `source` becomes `"ir"`.
