@@ -198,3 +198,46 @@ describe('SimDevice safety rules', () => {
     expect(sim.getState()).toMatchObject({ running: true, rpm: null, current: null });
   });
 });
+
+describe('MotorModel: direction and machine limits (Wave 9)', () => {
+  it('reverses only after ramping to a stop and pausing', async () => {
+    const { MotorModel } = await import('./motorModel');
+    const m = new MotorModel(0);
+    let t = 0;
+    const runTo = (until: number) => {
+      for (; t < until; t += 500) m.command({ cmd: 'ping' }, t); // app heartbeat
+      m.command({ cmd: 'ping' }, until);
+    };
+    m.command({ cmd: 'set_speed', level: 2 }, 0);
+    runTo(5_000);
+    expect(m.getState()).toMatchObject({ level: 2, dir: 'fwd', running: true });
+    m.command({ cmd: 'set_speed', level: 2, dir: 'rev' }, 5_000);
+    runTo(5_800);
+    expect(m.getState()).toMatchObject({ dir: 'fwd', targetDir: 'rev', running: true }); // still slowing
+    runTo(6_600); // stopped (ramp down 0.5/s from 2/3 takes about 1.3 s)
+    expect(m.getState()).toMatchObject({ running: false, dir: 'fwd' }); // pausing, not reversed yet
+    runTo(7_500);
+    expect(m.getState().dir).toBe('rev');
+    runTo(11_000);
+    expect(m.getState()).toMatchObject({ level: 2, dir: 'rev', running: true });
+  });
+
+  it('the IR remote keeps the current direction', async () => {
+    const { MotorModel } = await import('./motorModel');
+    const m = new MotorModel(0);
+    m.command({ cmd: 'set_speed', level: 1, dir: 'rev' }, 0);
+    m.command({ cmd: 'set_speed', level: 3 }, 100, 'ir');
+    expect(m.getState()).toMatchObject({ targetLevel: 3, targetDir: 'rev', source: 'ir' });
+  });
+
+  it('clamps every control to the stored limit', async () => {
+    const { MotorModel } = await import('./motorModel');
+    const m = new MotorModel(0);
+    m.command({ cmd: 'set_speed', level: 3 }, 0);
+    m.command({ cmd: 'set_limits', max_level: 2, max_min: 10 }, 100);
+    expect(m.getState()).toMatchObject({ targetLevel: 2, maxLevel: 2 }); // lowered at once
+    m.command({ cmd: 'set_speed', level: 3 }, 200, 'ir');
+    expect(m.getState().targetLevel).toBe(2);
+    expect(m.getMaxMin()).toBe(10);
+  });
+});

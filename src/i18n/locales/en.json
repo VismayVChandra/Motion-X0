@@ -333,7 +333,11 @@
     "timeline": "Pattern timeline",
     "you": "You",
     "intervalsInfo": "Busy spells at level {level} and rest at level 1, every {every}.",
-    "setsInfo": "{count} sets of {work} at level {level}, {rest} rest between them with the motor stopped."
+    "setsInfo": "{count} sets of {work} at level {level}, {rest} rest between them with the motor stopped.",
+    "dirBackward": "Moving backward, as prescribed.",
+    "dirAlternate": "Now {now}. Direction changes every {every}; the motor stops briefly first.",
+    "dirFwd": "forward",
+    "dirRev": "backward"
   },
   "done": {
     "none": "No session to review",
@@ -433,7 +437,14 @@
     "progUp": "stepped up (average comfort {avg})",
     "progTooFew": "held: {n} scored sessions, needs {min}",
     "progComfort": "held: average comfort {avg}, needs {gate} or less",
-    "progAtMax": "at the maximum: no further step"
+    "progAtMax": "at the maximum: no further step",
+    "direction": "Direction",
+    "directionDesc": "The machine always slows to a stop and pauses before changing direction.",
+    "dir_forward": "Forward",
+    "dir_backward": "Backward",
+    "dir_alternate": "Alternate",
+    "alternateEvery": "Switch direction every",
+    "alternateAria": "Switch every {n} minutes"
   },
   "history": {
     "title": "History",
@@ -525,7 +536,8 @@
     "ended": "Session ended.",
     "estop": "Emergency stop.",
     "rest": "Rest. The motor stops.",
-    "nextSet": "Next set."
+    "nextSet": "Next set.",
+    "direction": "Changing direction. The motor stops first."
   },
   "error": {
     "title": "Something went wrong on this screen",
@@ -580,5 +592,27 @@
     "stopText": "A pain score of {n} is at or above the limit your therapist set. Do not exercise now, and contact your therapist.",
     "choose": "Choose a number first",
     "back": "Back"
+  },
+  "share": {
+    "title": "Send the plan to the patient's phone",
+    "lead": "A QR code or link with this plan. The patient opens it while on the MOTION-X Wi-Fi.",
+    "show": "Show QR code",
+    "hide": "Hide QR code",
+    "qrAria": "QR code with the exercise plan",
+    "step1": "On the patient's phone, join the \"MOTION-X\" Wi-Fi.",
+    "step2": "Scan this code with the camera, or open the link below.",
+    "step3": "Check the plan and press \"Use this plan\".",
+    "linkLabel": "Link (to copy or send)",
+    "send": "Send link",
+    "shareText": "MOTION-X exercise plan for {name}. Join the MOTION-X Wi-Fi, then open this link:",
+    "eyebrow": "From your therapist",
+    "importTitle": "New exercise plan",
+    "importLead": "Check the plan below. It is used on this phone once you confirm.",
+    "invalidTitle": "This link does not contain a valid plan",
+    "invalidText": "It may be incomplete. Ask your therapist to send it again.",
+    "imported": "Plan for {name} saved. Your home screen now shows it.",
+    "replaces": "This replaces the current plan. Session history is kept.",
+    "replacesOther": "This replaces the plan for {name}. Session history is kept.",
+    "use": "Use this plan"
   }
 }

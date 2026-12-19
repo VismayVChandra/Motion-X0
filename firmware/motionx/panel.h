@@ -83,8 +83,10 @@ static void onKey(char k, uint32_t now) {
         mode = MODE_NORMAL;
       }
     } else if (k == '#') {
-      if (entryMin < 1 || entryMin > TIMER_MAX_MIN) {
-        showMessage("Enter 1 to 60", "minutes, then #", 2500);
+      if (entryMin < 1 || entryMin > motor.maxMin) {
+        char top[17];
+        snprintf(top, sizeof top, "Enter 1 to %u", motor.maxMin);  // the plan's limit on the machine
+        showMessage(top, "minutes, then #", 2500);
         entryMin = 0;
         entryDigits = 0;
       } else if (!canStart()) {
@@ -108,10 +110,17 @@ static void onKey(char k, uint32_t now) {
       break;
     case '1':
     case '2':
-    case '3':
-      chosenLevel = k - '0';
+    case '3': {
+      const uint8_t want = k - '0';
+      chosenLevel = want > motor.maxLevel ? motor.maxLevel : want;
       setLevel(chosenLevel);
+      if (want > motor.maxLevel) {
+        char top[17];
+        snprintf(top, sizeof top, "Max level %u", motor.maxLevel);
+        showMessage(top, "Set by therapist", 2500);
+      }
       break;
+    }
     case 'A':
       mode = MODE_ENTRY;
       entryMin = 0;
@@ -205,9 +214,15 @@ static void render(uint32_t now, char *l1, char *l2) {
     snprintf(l2, n, "Please wait");
     return;
   }
+  if ((motorRunning() || motor.target > 0) && motor.targetDir != motor.dir) {
+    snprintf(l1, n, "Reversing...");
+    snprintf(l2, n, "Stop, then %s", motor.targetDir > 0 ? "fwd" : "back");
+    return;
+  }
   if (motorRunning() || motor.target > 0) {
     const uint8_t now_l = reachedLevel();
     if (now_l != motor.target) snprintf(l1, n, "Level %u -> %u", now_l, motor.target);
+    else if (motor.dir < 0) snprintf(l1, n, "Level %u  Back", motor.target);
     else snprintf(l1, n, "Level %u  %s", motor.target, levelName(motor.target));
     if (timerActive) {
       const int32_t ms = (int32_t)(timerEndMs - now);

@@ -83,6 +83,8 @@ describe('what the patient may choose', () => {
       level: 2,
       pattern: 'sets',
       sets: { count: 2, workSec: 60, restSec: 30 },
+      direction: 'forward',
+      alternateSec: 120,
     });
   });
 });

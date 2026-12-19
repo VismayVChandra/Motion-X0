@@ -9,6 +9,8 @@ export interface VoiceSnapshot {
   phaseLevel: number;
   remainingSec: number;
   plannedSec: number;
+  /** Direction the session asks for; optional so older snapshots still work. */
+  dir?: 'fwd' | 'rev';
 }
 
 /**
@@ -27,6 +29,7 @@ export function voiceCue(prev: VoiceSnapshot, next: VoiceSnapshot): string | nul
     return null;
   }
   if (next.status !== 'running') return null;
+  if (prev.dir && next.dir && prev.dir !== next.dir) return 'voice.direction'; // the machine stops, pauses, reverses
   if (next.phaseIndex !== prev.phaseIndex) {
     if (next.phaseLevel === 0) return 'voice.rest'; // rest between prescribed sets: the motor stops
     if (prev.phaseLevel === 0) return 'voice.nextSet';

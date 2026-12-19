@@ -1,5 +1,5 @@
-import { HEARTBEAT_TIMEOUT_MS, NOMINAL_RPM } from './protocol';
-import type { Command, ControlSource, DeviceState, FaultCode, Level } from './types';
+import { HEARTBEAT_TIMEOUT_MS, NOMINAL_RPM, REVERSE_PAUSE_MS } from './protocol';
+import type { Command, ControlSource, DeviceState, Direction, FaultCode, Level } from './types';
 
 /** Max output change per second when speeding up (stopped → full takes ≥ 4 s). */
 export const RAMP_UP_PER_S = 0.25;
@@ -27,6 +27,12 @@ export class MotorModel {
   private target: Level = 0;
   private fault: FaultCode | null = null;
   private source: ControlSource = 'none';
+  private dir: Direction = 'fwd';
+  private targetDir: Direction = 'fwd';
+  /** When the output last reached zero (reversing needs REVERSE_PAUSE_MS of standstill). */
+  private stoppedSince: number;
+  private maxLevel: 1 | 2 | 3 = 3;
+  private maxMin = 60;
   private lastAppMsgAt: number;
   private lastTickAt: number;
   private readonly rpmSensor: boolean;
@@ -36,12 +42,13 @@ export class MotorModel {
     // Boots stopped.
     this.lastAppMsgAt = now;
     this.lastTickAt = now;
+    this.stoppedSince = now;
     this.rpmSensor = options.rpmSensor ?? true;
     this.currentSensor = options.currentSensor ?? true;
   }
 
   /** Apply a command. `source` is 'app' for WebSocket commands, 'ir' for the remote. */
-  command(cmd: Command, now: number, source: 'app' | 'ir' = 'app'): void {
+  command(cmd: Command, now: number, source: 'app' | 'ir' | 'keypad' = 'app'): void {
     this.tick(now);
     if (source === 'app') this.lastAppMsgAt = now; // every valid app message is a heartbeat
 
@@ -59,6 +66,11 @@ export class MotorModel {
       case 'reset':
         if (this.output <= EPS && this.fault !== null) this.fault = null;
         return;
+      case 'set_limits':
+        this.maxLevel = cmd.max_level;
+        this.maxMin = cmd.max_min;
+        if (this.target > this.maxLevel) this.target = this.maxLevel; // a lower limit applies at once
+        return;
       case 'set_speed': {
         if (cmd.level === 0) {
           this.target = 0;
@@ -69,7 +81,8 @@ export class MotorModel {
         // clears a heartbeat timeout. The e-stop latch above is never cleared this way.
         if (this.fault === 'heartbeat_timeout') this.fault = null;
         if (this.fault !== null) return;
-        this.target = cmd.level;
+        this.target = Math.min(cmd.level, this.maxLevel) as Level; // the machine's limit, whoever asks
+        if (cmd.dir) this.targetDir = cmd.dir; // no dir (IR remote, older app): keep the direction
         this.source = source;
         return;
       }
@@ -91,19 +104,35 @@ export class MotorModel {
       this.target = 0;
       this.fault = 'heartbeat_timeout';
     }
-    const goal = outputFor(this.target);
+    // Reversing: ramp down to zero, stay stopped for REVERSE_PAUSE_MS, then turn the other way.
+    let goal = outputFor(this.target);
+    if (this.targetDir !== this.dir) {
+      goal = 0;
+      if (this.output <= EPS && at - this.stoppedSince >= REVERSE_PAUSE_MS) this.dir = this.targetDir;
+    }
     if (this.output < goal) {
       this.output = Math.min(goal, this.output + (RAMP_UP_PER_S * dtMs) / 1000);
     } else if (this.output > goal) {
       this.output = Math.max(goal, this.output - (RAMP_DOWN_PER_S * dtMs) / 1000);
     }
-    if (this.output <= EPS) this.output = 0;
+    if (this.output <= EPS) {
+      if (this.output > 0 || this.wasRunning) this.stoppedSince = at;
+      this.output = 0;
+    }
+    this.wasRunning = this.output > EPS;
+  }
+
+  private wasRunning = false;
+
+  /** Longest keypad timer the machine accepts (minutes). */
+  getMaxMin(): number {
+    return this.maxMin;
   }
 
   /** Level actually reached: rounds toward where the output came from while ramping. */
   private reachedLevel(): Level {
     const scaled = this.output * 3;
-    const goal = outputFor(this.target);
+    const goal = this.targetDir !== this.dir ? 0 : outputFor(this.target);
     const lvl = this.output >= goal ? Math.ceil(scaled - EPS) : Math.floor(scaled + EPS);
     return Math.max(0, Math.min(3, lvl)) as Level;
   }
@@ -131,6 +160,9 @@ export class MotorModel {
       current: this.currentSensor ? Math.round((running ? 0.3 + this.output * 1.5 : 0.05) * 100) / 100 : null,
       fault: this.fault,
       source: this.source,
+      dir: this.dir,
+      targetDir: this.targetDir,
+      maxLevel: this.maxLevel,
     };
   }
 }

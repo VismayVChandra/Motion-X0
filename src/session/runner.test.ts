@@ -112,6 +112,20 @@ describe('SessionRunner', () => {
     expect(results[0]).toMatchObject({ pattern: 'sets', plannedSec: 150, endReason: 'completed' });
   });
 
+  it('alternates direction on schedule, stopping and pausing before each reversal', async () => {
+    runner.start({ durationSec: 300, level: 2, pattern: 'constant', direction: 'alternate', alternateSec: 60 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(ctrl.state.value).toMatchObject({ dir: 'fwd', targetDir: 'fwd', running: true });
+    await vi.advanceTimersByTimeAsync(31_000); // 61 s: switching
+    expect(runner.direction.value).toBe('rev');
+    expect(ctrl.state.value?.targetDir).toBe('rev');
+    expect(runner.status.value).toBe('running'); // the stop for reversing is not a pause
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(ctrl.state.value).toMatchObject({ dir: 'rev', running: true });
+    await vi.advanceTimersByTimeAsync(60_000); // 129 s: forward again
+    expect(ctrl.state.value?.targetDir).toBe('fwd');
+  });
+
   it('auto-pauses when the IR remote stops the motor', async () => {
     runner.start({ durationSec: 300, level: 2, pattern: 'constant' });
     await vi.advanceTimersByTimeAsync(5_000);
@@ -212,6 +226,9 @@ describe('SessionRunner with a device that is still arming', () => {
       current: null,
       fault: 'esc_not_armed',
       source: 'none',
+      dir: 'fwd',
+      targetDir: 'fwd',
+      maxLevel: 3,
     });
     const fake = {
       state,

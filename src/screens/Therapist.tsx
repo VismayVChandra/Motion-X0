@@ -15,6 +15,8 @@ import {
 } from '../session/patterns';
 import {
   ALL_DAYS,
+  ALTERNATE_MIN,
+  DIRECTIONS,
   COMFORT_LIMIT_MAX,
   COMFORT_LIMIT_MIN,
   DEFAULT_PAIN_LIMIT,
@@ -33,6 +35,8 @@ import {
   type Progression,
 } from '../store/plan';
 import { activePlan } from '../store/activePlan';
+import { planShareUrl } from '../store/planShare';
+import qrcode from 'qrcode-generator';
 import { meta } from '../i18n';
 import { Switch } from '../ui/controls';
 import { isHighComfortScore, sessionStore, type SessionRecord } from '../store/sessions';
@@ -85,6 +89,7 @@ export function TherapistDashboard() {
         <div class="desk-col">
           {plan && <AdherenceCard plan={plan} sessions={sessions} />}
           {plan?.progression.enabled && <ProgressionCard />}
+          {plan && <ShareCard plan={plan} />}
           <ComfortCard sessions={sessions} />
           <LatestSessions sessions={sessions} />
           <button type="button" class="btn btn-secondary btn-block" onClick={() => settingsStore.update({ role: 'patient' })}>
@@ -112,6 +117,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
   const [prog, setProg] = useState<Progression>(plan?.progression ?? DEFAULT_PROGRESSION);
   const [painCheck, setPainCheck] = useState(plan?.painCheck ?? false);
   const [painLimit, setPainLimit] = useState(plan?.painLimit ?? DEFAULT_PAIN_LIMIT);
+  const [direction, setDirection] = useState<Plan['direction']>(plan?.direction ?? 'forward');
+  const [altMin, setAltMin] = useState(plan?.alternateMin ?? 2);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const touch = () => setSaved(false);
@@ -133,7 +140,9 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     days.some((d, i) => d !== plan.days[i]) ||
     JSON.stringify(prog) !== JSON.stringify(plan.progression) ||
     painCheck !== plan.painCheck ||
-    painLimit !== plan.painLimit;
+    painLimit !== plan.painLimit ||
+    direction !== plan.direction ||
+    altMin !== plan.alternateMin;
 
   const save = (e: Event) => {
     e.preventDefault();
@@ -157,6 +166,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
       progression: prog,
       painCheck,
       painLimit,
+      direction,
+      alternateMin: altMin,
     });
     setSaved(true);
   };
@@ -176,6 +187,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     setProg(plan?.progression ?? DEFAULT_PROGRESSION);
     setPainCheck(plan?.painCheck ?? false);
     setPainLimit(plan?.painLimit ?? DEFAULT_PAIN_LIMIT);
+    setDirection(plan?.direction ?? 'forward');
+    setAltMin(plan?.alternateMin ?? 2);
     setError(null);
   };
   const pickLevel = (l: SpeedLevel) => {
@@ -357,6 +370,53 @@ function PlanForm({ plan }: { plan: Plan | null }) {
             </button>
           ))}
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend style={{ fontSize: '16px', marginBottom: '2px' }}>{t('therapist.direction')}</legend>
+        <p class="muted small" style={{ margin: '0 0 6px' }}>
+          {t('therapist.directionDesc')}
+        </p>
+        <div class="seg" role="radiogroup" aria-label={t('therapist.direction')}>
+          {DIRECTIONS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              class="seg-btn"
+              role="radio"
+              aria-checked={direction === d}
+              onClick={() => {
+                setDirection(d);
+                touch();
+              }}
+            >
+              <span class="seg-main" style={{ fontSize: '16px' }}>
+                {t(`therapist.dir_${d}`)}
+              </span>
+            </button>
+          ))}
+        </div>
+        {direction === 'alternate' && (
+          <div class="chips" role="radiogroup" aria-label={t('therapist.alternateEvery')} style={{ marginTop: '8px' }}>
+            {ALTERNATE_MIN.map((m) => (
+              <button
+                key={m}
+                type="button"
+                class="seg-btn"
+                role="radio"
+                aria-checked={altMin === m}
+                aria-label={t('therapist.alternateAria', { n: m })}
+                onClick={() => {
+                  setAltMin(m);
+                  touch();
+                }}
+              >
+                <span class="seg-main">{m}</span>
+                <span class="seg-sub">{t('unit.min')}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </fieldset>
 
       <fieldset>
@@ -732,6 +792,61 @@ function AdherenceCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord
           <span>{t('therapist.highScores', { n: plan.comfortLimit })}</span>
         </div>
       </div>
+    </section>
+  );
+}
+
+/** Prescription link + QR code for the patient's phone (opens the app on the machine). */
+function ShareCard({ plan }: { plan: Plan }) {
+  const [open, setOpen] = useState(false);
+  const url = planShareUrl(plan, settingsStore.settings.value.deviceUrl);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  let svg = '';
+  if (open) {
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  }
+  return (
+    <section class="card" aria-labelledby="share-title">
+      <h2 id="share-title">{t('share.title')}</h2>
+      <p class="muted small" style={{ margin: 0 }}>
+        {t('share.lead')}
+      </p>
+      {open ? (
+        <>
+          {/* The SVG is generated locally from the link; no user HTML is inserted. */}
+          <div class="qr-box" role="img" aria-label={t('share.qrAria')} dangerouslySetInnerHTML={{ __html: svg }} />
+          <ol class="plain-list">
+            <li>{t('share.step1')}</li>
+            <li>{t('share.step2')}</li>
+            <li>{t('share.step3')}</li>
+          </ol>
+          <label class="muted small" for="share-link">
+            {t('share.linkLabel')}
+          </label>
+          <textarea id="share-link" class="input share-link" readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+          {canShare && (
+            <button
+              type="button"
+              class="btn btn-secondary btn-block"
+              onClick={() => void navigator.share({ title: t('share.title'), text: t('share.shareText', { name: plan.patientName }), url }).catch(() => {})}
+            >
+              <Icon name="link" />
+              {t('share.send')}
+            </button>
+          )}
+          <button type="button" class="btn btn-ghost btn-block" onClick={() => setOpen(false)}>
+            {t('share.hide')}
+          </button>
+        </>
+      ) : (
+        <button type="button" class="btn btn-tonal btn-block" onClick={() => setOpen(true)}>
+          <Icon name="clipboard" />
+          {t('share.show')}
+        </button>
+      )}
     </section>
   );
 }

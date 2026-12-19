@@ -1,4 +1,5 @@
 import { route } from './router';
+import { ImportPlan } from './screens/ImportPlan';
 import { DeviceScreen } from './screens/DeviceScreen';
 import { Guide } from './screens/Guide';
 import { History } from './screens/History';
@@ -34,6 +35,8 @@ function Screen() {
       return <Report />;
     case 'guide':
       return <Guide />;
+    case 'import':
+      return <ImportPlan />;
   }
 }
 

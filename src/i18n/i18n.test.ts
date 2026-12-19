@@ -23,12 +23,13 @@ const DYNAMIC_KEYS = [
   ...['steady', 'warmup', 'hold', 'cooldown', 'busy', 'rest', 'set', 'break'].map((p) => `phase.${p}`),
   ...['free', 'easier', 'locked'].flatMap((c) => [`therapist.changes_${c}`, `therapist.changes_${c}Desc`]),
   ...['duration', 'level'].flatMap((k) => [`therapist.prog_${k}`, `therapist.prog_${k}Desc`]),
+  ...['forward', 'backward', 'alternate'].map((d) => `therapist.dir_${d}`),
   ...['completed', 'ended_early', 'estop'].map((r) => `end.${r}`),
   'level.name1',
   'level.name2',
   'level.name3',
   ...['morning', 'afternoon', 'evening'].flatMap((g) => [`home.${g}`, `home.${g}Name`]),
-  ...['test', 'started', 'resumed', 'paused', 'connectionLost', 'slowDown', 'speedUp', 'oneMinute', 'finished', 'ended', 'estop', 'rest', 'nextSet'].map(
+  ...['test', 'started', 'resumed', 'paused', 'connectionLost', 'slowDown', 'speedUp', 'oneMinute', 'finished', 'ended', 'estop', 'rest', 'nextSet', 'direction'].map(
     (v) => `voice.${v}`,
   ),
   ...['nav.home', 'nav.device', 'nav.history', 'nav.settings'],
