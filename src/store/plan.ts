@@ -65,13 +65,15 @@ export interface Plan {
   direction: 'forward' | 'backward' | 'alternate';
   /** For 'alternate': minutes in each direction before switching. */
   alternateMin: number;
+  /** Exercise program this plan was started from ('' = set by hand). */
+  programId: string;
   /** When the plan was first created; adherence counts from this day. */
   startedAt: number;
   updatedAt: number;
 }
 
 export type PlanInput = Pick<Plan, 'patientName' | 'level' | 'durationMin' | 'sessionsPerDay' | 'note'> &
-  Partial<Pick<Plan, 'pattern' | 'sets' | 'maxLevel' | 'changes' | 'comfortLimit' | 'days' | 'progression' | 'painCheck' | 'painLimit' | 'direction' | 'alternateMin'>>;
+  Partial<Pick<Plan, 'pattern' | 'sets' | 'maxLevel' | 'changes' | 'comfortLimit' | 'days' | 'progression' | 'painCheck' | 'painLimit' | 'direction' | 'alternateMin' | 'programId'>>;
 
 export const PLAN_KEY = 'motionx.plan.v2';
 /** Before v2, comfort limits were on the old scale (1 = very comfortable). */
@@ -172,6 +174,7 @@ export function sanitizePlan(raw: unknown): Plan | null {
     painLimit: clampInt(r.painLimit, PAIN_LIMIT_MIN, PAIN_LIMIT_MAX, DEFAULT_PAIN_LIMIT),
     direction: DIRECTIONS.includes(r.direction as Plan['direction']) ? (r.direction as Plan['direction']) : 'forward',
     alternateMin: ALTERNATE_MIN.includes(r.alternateMin as (typeof ALTERNATE_MIN)[number]) ? (r.alternateMin as number) : 2,
+    programId: typeof r.programId === 'string' && /^[a-z0-9-]{1,40}$/.test(r.programId) ? r.programId : '',
     startedAt,
     updatedAt: typeof r.updatedAt === 'number' && r.updatedAt > 0 ? r.updatedAt : now,
     progressFrom: typeof r.progressFrom === 'number' && r.progressFrom > 0 ? r.progressFrom : startedAt,
@@ -179,8 +182,8 @@ export function sanitizePlan(raw: unknown): Plan | null {
 }
 
 /** Changing any of these restarts the progression count (the therapist set a new starting dose). */
-const doseKey = (p: Pick<Plan, 'level' | 'durationMin' | 'pattern' | 'sets' | 'progression' | 'maxLevel'>) =>
-  JSON.stringify([p.level, p.durationMin, p.pattern, p.sets, p.progression, p.maxLevel]);
+const doseKey = (p: Pick<Plan, 'level' | 'durationMin' | 'pattern' | 'sets' | 'progression' | 'maxLevel' | 'programId'>) =>
+  JSON.stringify([p.level, p.durationMin, p.pattern, p.sets, p.progression, p.maxLevel, p.programId]);
 
 export interface PlanStore {
   readonly plan: Signal<Plan | null>;

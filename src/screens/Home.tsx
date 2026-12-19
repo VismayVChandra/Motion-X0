@@ -4,6 +4,7 @@ import { streaks, todayProgress } from '../progress/stats';
 import { hrefFor, navigate } from '../router';
 import { runner, setupChoice } from '../session/instance';
 import { prescribedChoice } from '../session/prescription';
+import { programById, programWeekNow } from '../session/programs';
 import { openTherapistView } from '../ui/PinGate';
 import { CallCaregiver } from '../ui/CallCaregiver';
 import { isExerciseDay, planStore, type Plan } from '../store/plan';
@@ -92,6 +93,19 @@ export function Home() {
       )}
 
       <CallCaregiver />
+
+      {!inProgress && (
+        <a class="list-item list-link" href={hrefFor('programs')}>
+          <span class="li-ic">
+            <Icon name="book" />
+          </span>
+          <div class="stack">
+            <strong>{t('programs.title')}</strong>
+            <span>{t('programs.homeDesc')}</span>
+          </div>
+          <Icon name="chevronRight" />
+        </a>
+      )}
 
       <section class="stack" style={{ gap: '8px' }} aria-labelledby="recent-title">
         <div class="row-between">
@@ -213,6 +227,7 @@ function PlanCard({ plan, dose, sessions }: { plan: Plan; dose: Plan; sessions: 
           {t('home.minEach', { n: dose.durationMin })}
         </span>
       </div>
+      <ProgramLine plan={plan} />
       {plan.note && (
         <div class="card-tonal">
           <Icon name="clipboard" />
@@ -239,6 +254,22 @@ function PlanCard({ plan, dose, sessions }: { plan: Plan; dose: Plan; sessions: 
         </button>
       )}
     </section>
+  );
+}
+
+/** "Program: Calf loosening · week 2 of 3", linking to the program. */
+export function ProgramLine({ plan }: { plan: Plan }) {
+  const prog = programById(plan.programId);
+  if (!prog) return null;
+  const week = programWeekNow(plan);
+  return (
+    <a class="link" href={hrefFor('program', prog.id)}>
+      <Icon name="book" size={18} />
+      {t('programs.planLine', { name: t(`programs.${prog.id}.title`) })}
+      {' · '}
+      {week > prog.weeks ? t('programs.weekDone', { m: prog.weeks }) : t('programs.weekOf', { n: week, m: prog.weeks })}
+      <Icon name="chevronRight" size={18} />
+    </a>
   );
 }
 

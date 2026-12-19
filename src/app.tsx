@@ -2,6 +2,7 @@ import { route } from './router';
 import { ImportPlan } from './screens/ImportPlan';
 import { FirstRun } from './screens/FirstRun';
 import { Summary } from './screens/Summary';
+import { Programs } from './screens/Programs';
 import { PinGate } from './ui/PinGate';
 import { DeviceScreen } from './screens/DeviceScreen';
 import { Guide } from './screens/Guide';
@@ -42,6 +43,9 @@ function Screen() {
       return <ImportPlan />;
     case 'summary':
       return <Summary />;
+    case 'programs':
+    case 'program':
+      return <Programs />;
   }
 }
 

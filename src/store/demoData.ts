@@ -72,6 +72,7 @@ export function makeSampleData(now = Date.now(), patientName = 'Asha Verma'): { 
     painLimit: 7,
     direction: 'forward',
     alternateMin: 2,
+    programId: 'knee-mobility',
     startedAt: started,
     updatedAt: started,
   };
