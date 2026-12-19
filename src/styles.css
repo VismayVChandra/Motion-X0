@@ -2640,3 +2640,12 @@ details summary {
   word-break: break-all;
 }
 
+/* Battery below the warning level. */
+.stat.warn {
+  border-color: var(--danger);
+}
+
+.stat.warn .stat-value {
+  color: var(--danger-text);
+}
+

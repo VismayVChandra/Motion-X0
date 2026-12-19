@@ -1,4 +1,11 @@
-import { HEARTBEAT_TIMEOUT_MS, NOMINAL_RPM, REVERSE_PAUSE_MS } from './protocol';
+import {
+  BATTERY_CUTOFF_V_PER_CELL,
+  BATTERY_WARN_V_PER_CELL,
+  batteryPercent,
+  HEARTBEAT_TIMEOUT_MS,
+  NOMINAL_RPM,
+  REVERSE_PAUSE_MS,
+} from './protocol';
 import type { Command, ControlSource, DeviceState, Direction, FaultCode, Level } from './types';
 
 /** Max output change per second when speeding up (stopped → full takes ≥ 4 s). */
@@ -33,6 +40,10 @@ export class MotorModel {
   private stoppedSince: number;
   private maxLevel: 1 | 2 | 3 = 3;
   private maxMin = 60;
+  /** Simulated 3S pack (Demo mode): starts well charged, drains slowly while the motor runs. */
+  private batteryV = 12.1;
+  private batteryBelowSince: number | null = null;
+  private batteryOkSince: number | null = null;
   private lastAppMsgAt: number;
   private lastTickAt: number;
   private readonly rpmSensor: boolean;
@@ -76,7 +87,9 @@ export class MotorModel {
           this.target = 0;
           return;
         }
-        if (this.fault === 'estop') return; // latched until reset
+        if (this.fault === 'estop' || this.fault === 'battery_low') return; // latched / battery too low
+        // After a jam stop, a deliberate new speed request (someone checked the machine) clears it.
+        if (this.fault === 'stalled') this.fault = null;
         // A deliberate new speed request (app back online, or the IR remote at the machine)
         // clears a heartbeat timeout. The e-stop latch above is never cleared this way.
         if (this.fault === 'heartbeat_timeout') this.fault = null;
@@ -98,7 +111,42 @@ export class MotorModel {
     }
   }
 
+  /** Demo tools: set the simulated battery voltage (e.g. 9.6 V to show the low-battery stop). */
+  setBatteryV(v: number, now: number): void {
+    this.tick(now);
+    this.batteryV = v;
+  }
+
+  /** Demo tools: the crank is blocked. Like the firmware's jam stop: output cut at once. */
+  simulateJam(now: number): void {
+    this.tick(now);
+    if (this.output <= EPS || this.fault !== null) return;
+    this.output = 0;
+    this.target = 0;
+    this.fault = 'stalled';
+  }
+
+  private batteryRules(at: number): void {
+    if (this.output > EPS) this.batteryV = Math.max(9.0, this.batteryV - 0.00000025 * 50); // slow drain
+    const cutoff = BATTERY_CUTOFF_V_PER_CELL * 3;
+    const warn = BATTERY_WARN_V_PER_CELL * 3;
+    if (this.batteryV < cutoff) {
+      this.batteryBelowSince ??= at;
+      if (at - this.batteryBelowSince >= 3000 && this.fault !== 'battery_low' && this.fault !== 'estop') {
+        this.target = 0;
+        this.fault = 'battery_low';
+      }
+    } else this.batteryBelowSince = null;
+    if (this.fault === 'battery_low') {
+      if (this.batteryV >= warn && this.output <= EPS) {
+        this.batteryOkSince ??= at;
+        if (at - this.batteryOkSince >= 5000) this.fault = null;
+      } else this.batteryOkSince = null;
+    }
+  }
+
   private step(dtMs: number, at: number): void {
+    this.batteryRules(at);
     const active = this.output > EPS || this.target > 0;
     if (this.source === 'app' && active && this.fault === null && at - this.lastAppMsgAt > HEARTBEAT_TIMEOUT_MS) {
       this.target = 0;
@@ -163,6 +211,9 @@ export class MotorModel {
       dir: this.dir,
       targetDir: this.targetDir,
       maxLevel: this.maxLevel,
+      batteryV: Math.round(this.batteryV * 10) / 10,
+      batteryPct: batteryPercent(this.batteryV, 3),
+      batteryLow: this.batteryV < BATTERY_WARN_V_PER_CELL * 3,
     };
   }
 }

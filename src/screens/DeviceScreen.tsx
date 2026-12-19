@@ -242,6 +242,22 @@ function ControlView({ state }: { state: DeviceState }) {
 
 /** The machine is starting up (ESC arming) or reports another blocking fault. */
 export function NotReadyNotice({ fault }: { fault: string | null }) {
+  if (fault === 'battery_low' || fault === 'stalled') {
+    return (
+      <div class="advisory" role="alert">
+        <Icon name={fault === 'battery_low' ? 'battery' : 'triangleAlert'} />
+        <div>
+          <strong>{t(`device.fault_${fault}`)}</strong>
+          <p>{t(`device.fault_${fault}Text`)}</p>
+          {fault === 'stalled' && (
+            <button type="button" class="btn btn-secondary" style={{ marginTop: '8px' }} onClick={() => device.reset()}>
+              {t('device.stalledReset')}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div class="card status-card" role="status">
       <span class="spin-ic spin">
@@ -365,6 +381,13 @@ function Readouts({ state }: { state: DeviceState }) {
         <span class="stat-value">{state.current === null ? '–' : state.current.toFixed(2)}</span>
         <span class="stat-unit">{state.current === null ? t('device.noSensor') : t('unit.amps')}</span>
       </div>
+      {state.batteryPct !== null && (
+        <div class={`stat${state.batteryLow ? ' warn' : ''}`}>
+          <span class="stat-label">{t('battery.label')}</span>
+          <span class="stat-value">{state.batteryPct}%</span>
+          <span class="stat-unit">{state.batteryV !== null ? `${state.batteryV.toFixed(1)} V` : ''}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -392,6 +415,39 @@ function DemoTools() {
           </div>
         </div>
         <Switch checked={device.simLinkDown.value} label={t('demo.drop')} onChange={(v) => device.setSimLinkDown(v)} />
+      </div>
+      <div class="set-row column">
+        <div class="set-left">
+          <span class="set-ic">
+            <Icon name="battery" />
+          </span>
+          <div>
+            <strong>{t('demo.battery')}</strong>
+            <span class="desc">{t('demo.batteryDesc')}</span>
+          </div>
+        </div>
+        <div class="btn-pair">
+          <button type="button" class="btn btn-secondary" onClick={() => sim.setBatteryV(9.6)}>
+            {t('demo.batteryLow')}
+          </button>
+          <button type="button" class="btn btn-secondary" onClick={() => sim.setBatteryV(12.1)}>
+            {t('demo.batteryFull')}
+          </button>
+        </div>
+      </div>
+      <div class="set-row column">
+        <div class="set-left">
+          <span class="set-ic">
+            <Icon name="triangleAlert" />
+          </span>
+          <div>
+            <strong>{t('demo.jam')}</strong>
+            <span class="desc">{t('demo.jamDesc')}</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary" onClick={() => sim.simulateJam()}>
+          {t('demo.jamButton')}
+        </button>
       </div>
       <div class="set-row column">
         <div class="set-left">

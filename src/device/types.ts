@@ -1,7 +1,7 @@
 /** Speed level. 0 = stop, 1..3 = speed levels (matches the IR remote mapping). */
 export type Level = 0 | 1 | 2 | 3;
 
-export type FaultCode = 'estop' | 'heartbeat_timeout' | 'esc_not_armed' | (string & {});
+export type FaultCode = 'estop' | 'heartbeat_timeout' | 'esc_not_armed' | 'battery_low' | 'stalled' | (string & {});
 
 export type ControlSource = 'app' | 'ir' | 'keypad' | 'none';
 
@@ -42,6 +42,11 @@ export interface DeviceState {
   targetDir: Direction;
   /** Speed limit stored on the machine (3 = no limit). */
   maxLevel: 1 | 2 | 3;
+  /** Battery pack voltage and charge estimate; null when no battery monitor is fitted. */
+  batteryV: number | null;
+  batteryPct: number | null;
+  /** Below the warning level: charge soon. (Below the cut-off the fault is "battery_low".) */
+  batteryLow: boolean;
 }
 
 /** Transport status, separate from what the device reports. */

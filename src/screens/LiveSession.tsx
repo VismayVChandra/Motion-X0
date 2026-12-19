@@ -80,7 +80,18 @@ export function PauseBanner() {
         )}
       </div>
     );
-  if (reason === 'device_stopped')
+  if (reason === 'device_stopped') {
+    const fault = device.state.value?.fault;
+    if (fault === 'battery_low' || fault === 'stalled')
+      return (
+        <div class="advisory" role="alert">
+          <Icon name="triangleAlert" />
+          <div>
+            <strong>{t(`device.fault_${fault}`)}</strong>
+            <p>{t(`device.fault_${fault}Text`)}</p>
+          </div>
+        </div>
+      );
     return (
       <div class="advisory" role="status">
         <Icon name="triangleAlert" />
@@ -90,6 +101,7 @@ export function PauseBanner() {
         </div>
       </div>
     );
+  }
   return null;
 }
 

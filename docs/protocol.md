@@ -46,6 +46,9 @@ Unknown or malformed messages are ignored. They do **not** count as a heartbeat.
 | `dir` | `"fwd"` \| `"rev"` | Direction the motor turns (or last turned). Missing on older firmware: treat as `"fwd"`. |
 | `target_dir` | `"fwd"` \| `"rev"` | Requested direction; differs from `dir` while stopping and pausing before reversing. |
 | `max_level` | 1–3 | Speed limit stored on the machine (3 = no limit). Missing on older firmware: treat as 3. |
+| `battery_v` | number \| null | Battery pack voltage; `null` without a battery monitor. |
+| `battery_pct` | 0–100 \| null | Charge estimate (LiPo resting-voltage table). |
+| `battery_low` | bool | Below the warning level (3.5 V per cell): charge soon. |
 
 Sent about once per second, and immediately after any change (level reached, command accepted, fault set or cleared).
 
@@ -58,6 +61,8 @@ The app must accept messages that lack `v`, `target_level` or `source` (an older
 | `estop` | `estop` command received | `reset` |
 | `heartbeat_timeout` | App was in control and sent nothing for 2 s | `reset`, or any new `set_speed` (from the app once it is back, or an IR remote speed key at the machine) |
 | `esc_not_armed` | ESC arming sequence has not finished | Clears itself after arming |
+| `battery_low` | Battery below the cut-off (3.3 V per cell) for 3 s: the motor stopped; speed commands refused | Clears itself once the pack is above 3.5 V per cell for 5 s with the motor stopped |
+| `stalled` | Jam stop (speed sensor fitted): driven but the crank did not turn for 3 s; output cut at once | `reset`, or a deliberate `set_speed` (app, IR remote or keypad) |
 
 ## Heartbeat
 

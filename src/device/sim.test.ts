@@ -241,3 +241,46 @@ describe('MotorModel: direction and machine limits (Wave 9)', () => {
     expect(m.getMaxMin()).toBe(10);
   });
 });
+
+describe('MotorModel: battery and jam stop (Wave 10)', () => {
+  it('stops after 3 s below the cut-off, refuses speed, recovers once charged', async () => {
+    const { MotorModel } = await import('./motorModel');
+    const m = new MotorModel(0);
+    let t = 0;
+    const runTo = (until: number) => {
+      for (; t < until; t += 500) m.command({ cmd: 'ping' }, t);
+      m.command({ cmd: 'ping' }, until);
+    };
+    m.command({ cmd: 'set_speed', level: 2 }, 0);
+    runTo(4_000);
+    m.setBatteryV(9.6, t); // 3.2 V per cell
+    runTo(6_000);
+    expect(m.getState().fault).toBeNull(); // a brief sag is not enough
+    runTo(7_500);
+    expect(m.getState()).toMatchObject({ fault: 'battery_low', targetLevel: 0, batteryLow: true });
+    m.command({ cmd: 'set_speed', level: 1 }, t, 'ir');
+    expect(m.getState().targetLevel).toBe(0); // refused, also from the remote
+    m.setBatteryV(11.3, t);
+    runTo(15_000);
+    expect(m.getState().fault).toBeNull();
+  });
+
+  it('jam: cuts the output at once; a deliberate speed request clears it', async () => {
+    const { MotorModel } = await import('./motorModel');
+    const m = new MotorModel(0);
+    m.command({ cmd: 'set_speed', level: 2 }, 0);
+    m.command({ cmd: 'ping' }, 1_500);
+    m.simulateJam(1_600);
+    expect(m.getState()).toMatchObject({ fault: 'stalled', running: false, targetLevel: 0 });
+    m.command({ cmd: 'set_speed', level: 1 }, 2_000, 'ir');
+    expect(m.getState()).toMatchObject({ fault: null, targetLevel: 1 });
+  });
+
+  it('reports a charge estimate', async () => {
+    const { batteryPercent } = await import('./protocol');
+    expect(batteryPercent(12.6, 3)).toBe(100);
+    expect(batteryPercent(11.1, 3)).toBe(25);
+    expect(batteryPercent(9.9, 3)).toBe(0);
+  });
+});
+
