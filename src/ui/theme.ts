@@ -28,6 +28,6 @@ export function startThemeSync(): void {
     root.dir = 'ltr';
     document.title = 'MOTION-X';
     void meta.value;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0a1211' : '#f4f7f6');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f4f6fa');
   });
 }
