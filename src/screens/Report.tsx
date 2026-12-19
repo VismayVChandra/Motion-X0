@@ -49,6 +49,7 @@ export function Report() {
     [t('device.speedLevel'), `${rec.level} · ${levelName(rec.level)}`],
     [t('setup.pattern'), patternLabel(rec.pattern)],
     [t('report.cycles'), String(rec.cycles)],
+    ...(rec.prePain !== null ? ([[t('report.prePain'), t('report.prePainValue', { n: rec.prePain })]] as [string, string][]) : []),
     [t('report.ended'), endReasonText(rec.endReason)],
     [t('report.mode'), rec.mode === 'device' ? t('report.modeDevice') : t('report.modeDemo')],
   ];

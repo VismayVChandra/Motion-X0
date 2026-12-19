@@ -22,6 +22,7 @@ const DYNAMIC_KEYS = [
   ...['constant', 'warmup', 'intervals', 'sets'].flatMap((p) => ['label', 'short', 'desc'].map((f) => `pattern.${p}.${f}`)),
   ...['steady', 'warmup', 'hold', 'cooldown', 'busy', 'rest', 'set', 'break'].map((p) => `phase.${p}`),
   ...['free', 'easier', 'locked'].flatMap((c) => [`therapist.changes_${c}`, `therapist.changes_${c}Desc`]),
+  ...['duration', 'level'].flatMap((k) => [`therapist.prog_${k}`, `therapist.prog_${k}Desc`]),
   ...['completed', 'ended_early', 'estop'].map((r) => `end.${r}`),
   'level.name1',
   'level.name2',

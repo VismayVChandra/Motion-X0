@@ -48,6 +48,7 @@ export function makeSampleData(now = Date.now(), patientName = 'Asha Verma'): { 
       cycles: Math.round(mins * 23.5),
       endReason: mins >= 10 ? 'completed' : 'ended_early',
       mode: 'demo',
+      prePain: Math.max(0, comfort - 2),
       comfort,
       note,
     };
@@ -64,6 +65,11 @@ export function makeSampleData(now = Date.now(), patientName = 'Asha Verma'): { 
     maxLevel: 2,
     changes: 'easier',
     comfortLimit: 7,
+    days: [true, true, true, true, true, true, false],
+    progression: { enabled: true, everyDays: 7, increase: 'duration', comfortGate: 4 },
+    progressFrom: started,
+    painCheck: true,
+    painLimit: 7,
     startedAt: started,
     updatedAt: started,
   };

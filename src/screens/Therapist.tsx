@@ -14,15 +14,27 @@ import {
   type SpeedLevel,
 } from '../session/patterns';
 import {
+  ALL_DAYS,
   COMFORT_LIMIT_MAX,
   COMFORT_LIMIT_MIN,
+  DEFAULT_PAIN_LIMIT,
+  DEFAULT_PROGRESSION,
   MAX_SESSIONS_PER_DAY,
+  PAIN_LIMIT_MAX,
+  PAIN_LIMIT_MIN,
   PATIENT_CHANGES,
   PLAN_DURATIONS,
+  PROGRESSION_EVERY,
+  PROGRESSION_MIN_SESSIONS,
   planStore,
+  type ExerciseDays,
   type PatientChanges,
   type Plan,
+  type Progression,
 } from '../store/plan';
+import { activePlan } from '../store/activePlan';
+import { meta } from '../i18n';
+import { Switch } from '../ui/controls';
 import { isHighComfortScore, sessionStore, type SessionRecord } from '../store/sessions';
 import { settingsStore } from '../store/settings';
 import { ComfortLineChart } from '../ui/charts';
@@ -37,6 +49,9 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
     .join('') || '?';
+
+/** Short weekday name, Monday = 0, in the app's language. */
+const weekdayShort = (i: number) => new Date(2026, 0, 5 + i).toLocaleDateString(meta.value.locale, { weekday: 'short' });
 
 /** Therapist view (Home tab when the role is Therapist). */
 export function TherapistDashboard() {
@@ -69,6 +84,7 @@ export function TherapistDashboard() {
         </div>
         <div class="desk-col">
           {plan && <AdherenceCard plan={plan} sessions={sessions} />}
+          {plan?.progression.enabled && <ProgressionCard />}
           <ComfortCard sessions={sessions} />
           <LatestSessions sessions={sessions} />
           <button type="button" class="btn btn-secondary btn-block" onClick={() => settingsStore.update({ role: 'patient' })}>
@@ -92,6 +108,10 @@ function PlanForm({ plan }: { plan: Plan | null }) {
   const [maxLevel, setMaxLevel] = useState<SpeedLevel>(plan?.maxLevel ?? 3);
   const [changes, setChanges] = useState<PatientChanges>(plan?.changes ?? 'free');
   const [limit, setLimit] = useState(plan?.comfortLimit ?? 7);
+  const [days, setDays] = useState<ExerciseDays>(plan?.days ?? [...ALL_DAYS]);
+  const [prog, setProg] = useState<Progression>(plan?.progression ?? DEFAULT_PROGRESSION);
+  const [painCheck, setPainCheck] = useState(plan?.painCheck ?? false);
+  const [painLimit, setPainLimit] = useState(plan?.painLimit ?? DEFAULT_PAIN_LIMIT);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const touch = () => setSaved(false);
@@ -109,7 +129,11 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     sets.restSec !== plan.sets.restSec ||
     maxLevel !== plan.maxLevel ||
     changes !== plan.changes ||
-    limit !== plan.comfortLimit;
+    limit !== plan.comfortLimit ||
+    days.some((d, i) => d !== plan.days[i]) ||
+    JSON.stringify(prog) !== JSON.stringify(plan.progression) ||
+    painCheck !== plan.painCheck ||
+    painLimit !== plan.painLimit;
 
   const save = (e: Event) => {
     e.preventDefault();
@@ -129,6 +153,10 @@ function PlanForm({ plan }: { plan: Plan | null }) {
       maxLevel,
       changes,
       comfortLimit: limit,
+      days,
+      progression: prog,
+      painCheck,
+      painLimit,
     });
     setSaved(true);
   };
@@ -144,6 +172,10 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     setMaxLevel(plan?.maxLevel ?? 3);
     setChanges(plan?.changes ?? 'free');
     setLimit(plan?.comfortLimit ?? 7);
+    setDays(plan?.days ?? [...ALL_DAYS]);
+    setProg(plan?.progression ?? DEFAULT_PROGRESSION);
+    setPainCheck(plan?.painCheck ?? false);
+    setPainLimit(plan?.painLimit ?? DEFAULT_PAIN_LIMIT);
     setError(null);
   };
   const pickLevel = (l: SpeedLevel) => {
@@ -370,6 +402,146 @@ function PlanForm({ plan }: { plan: Plan | null }) {
         />
       </div>
 
+      <fieldset>
+        <legend style={{ fontSize: '16px', marginBottom: '6px' }}>{t('therapist.days')}</legend>
+        <div class="chips days" role="group" aria-label={t('therapist.days')}>
+          {days.map((on, i) => (
+            <button
+              key={i}
+              type="button"
+              class="seg-btn"
+              aria-pressed={on}
+              disabled={on && days.filter(Boolean).length === 1}
+              onClick={() => {
+                const next = [...days] as ExerciseDays;
+                next[i] = !on;
+                setDays(next);
+                touch();
+              }}
+            >
+              <span class="seg-main">{weekdayShort(i)}</span>
+            </button>
+          ))}
+        </div>
+        <p class="muted small" style={{ margin: '6px 0 0' }}>
+          {t('therapist.daysDesc')}
+        </p>
+      </fieldset>
+
+      <div class="field">
+        <div class="row-between">
+          <span id="prog-label" style={{ fontWeight: 650 }}>
+            {t('therapist.progression')}
+          </span>
+          <Switch
+            checked={prog.enabled}
+            label={t('therapist.progression')}
+            onChange={(enabled) => {
+              setProg({ ...prog, enabled });
+              touch();
+            }}
+          />
+        </div>
+        <span class="muted small">{t('therapist.progressionDesc', { n: PROGRESSION_MIN_SESSIONS })}</span>
+      </div>
+      {prog.enabled && (
+        <div class="stack" style={{ gap: '12px' }}>
+          <fieldset>
+            <legend style={{ fontSize: '16px', marginBottom: '6px' }}>{t('therapist.progEvery')}</legend>
+            <div class="seg" role="radiogroup" aria-label={t('therapist.progEvery')}>
+              {PROGRESSION_EVERY.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  class="seg-btn"
+                  role="radio"
+                  aria-checked={prog.everyDays === d}
+                  onClick={() => {
+                    setProg({ ...prog, everyDays: d });
+                    touch();
+                  }}
+                >
+                  <span class="seg-main">{d}</span>
+                  <span class="seg-sub">{t('therapist.progDays')}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend style={{ fontSize: '16px', marginBottom: '6px' }}>{t('therapist.progIncrease')}</legend>
+            <div class="seg" role="radiogroup" aria-label={t('therapist.progIncrease')}>
+              {(['duration', 'level'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  class="seg-btn"
+                  role="radio"
+                  aria-checked={prog.increase === k}
+                  onClick={() => {
+                    setProg({ ...prog, increase: k });
+                    touch();
+                  }}
+                >
+                  <span class="seg-main" style={{ fontSize: '17px' }}>
+                    {t(`therapist.prog_${k}`)}
+                  </span>
+                  <span class="seg-sub">{t(`therapist.prog_${k}Desc`)}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <div class="field">
+            <span id="gate-label" style={{ fontWeight: 650 }}>
+              {t('therapist.progGate')}
+            </span>
+            <Stepper
+              labelledBy="gate-label"
+              value={prog.comfortGate}
+              min={2}
+              max={6}
+              unit={t('therapist.progGateUnit')}
+              onChange={(comfortGate) => {
+                setProg({ ...prog, comfortGate });
+                touch();
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      <div class="field">
+        <div class="row-between">
+          <span style={{ fontWeight: 650 }}>{t('therapist.painCheck')}</span>
+          <Switch
+            checked={painCheck}
+            label={t('therapist.painCheck')}
+            onChange={(v) => {
+              setPainCheck(v);
+              touch();
+            }}
+          />
+        </div>
+        <span class="muted small">{t('therapist.painCheckDesc')}</span>
+      </div>
+      {painCheck && (
+        <div class="field">
+          <span id="pain-label" style={{ fontWeight: 650 }}>
+            {t('therapist.painLimit')}
+          </span>
+          <Stepper
+            labelledBy="pain-label"
+            value={painLimit}
+            min={PAIN_LIMIT_MIN}
+            max={PAIN_LIMIT_MAX}
+            unit={t('therapist.comfortLimitUnit')}
+            onChange={(v) => {
+              setPainLimit(v);
+              touch();
+            }}
+          />
+        </div>
+      )}
+
       <div class="field">
         <label for="plan-note">
           {t('therapist.note')} <span class="muted">{t('common.optional')}</span>
@@ -564,6 +736,45 @@ function AdherenceCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord
   );
 }
 
+function ProgressionCard() {
+  const ep = activePlan.value;
+  if (!ep) return null;
+  const dose = ep.plan;
+  const last = ep.checks.slice(-3).reverse();
+  return (
+    <section class="card" aria-labelledby="prog-title">
+      <div class="row-between">
+        <h2 id="prog-title">{t('therapist.progression')}</h2>
+        <span class="badge neutral">
+          <Icon name="trendingUp" />
+          {t('therapist.progStep', { n: ep.steps })}
+        </span>
+      </div>
+      <p style={{ margin: 0 }}>
+        <strong>{t('therapist.progToday')}</strong> {t('level.label', { n: dose.level })} · {t('home.minEach', { n: dose.durationMin })}
+        {dose.pattern === 'sets' ? ` · ${t('therapist.progSets', { n: dose.sets.count })}` : ''}
+      </p>
+      {ep.nextCheckAt && <p class="muted small" style={{ margin: 0 }}>{t('therapist.progNext', { date: shortDate(ep.nextCheckAt) })}</p>}
+      {last.length > 0 && (
+        <ul class="plain-list">
+          {last.map((c) => (
+            <li key={c.at}>
+              <strong>{shortDate(c.at)}:</strong>{' '}
+              {c.result === 'up'
+                ? t('therapist.progUp', { avg: c.avgComfort ?? '–' })
+                : c.result === 'too_few'
+                  ? t('therapist.progTooFew', { n: c.scored, min: PROGRESSION_MIN_SESSIONS })
+                  : c.result === 'comfort'
+                    ? t('therapist.progComfort', { avg: c.avgComfort ?? '–', gate: dose.progression.comfortGate })
+                    : t('therapist.progAtMax')}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function ComfortCard({ sessions }: { sessions: SessionRecord[] }) {
   const points = comfortTrend(sessions, 10);
   return (
@@ -593,6 +804,7 @@ function LatestSessions({ sessions }: { sessions: SessionRecord[] }) {
                 <span>
                   {duration(s.activeSec)} · {t('level.label', { n: s.level })} · {t('therapist.cycles', { n: s.cycles })}
                   {s.endReason === 'ended_early' ? ` · ${t('end.earlyShort')}` : s.endReason === 'estop' ? ` · ${t('end.estopShort')}` : ''}
+                  {s.prePain !== null ? ` · ${t('therapist.painShort', { n: s.prePain })}` : ''}
                 </span>
                 {s.note && <span class="note-text">“{s.note}”</span>}
               </div>

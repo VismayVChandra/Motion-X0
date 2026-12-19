@@ -1,7 +1,7 @@
 import { effect, signal, untracked } from '@preact/signals';
 import { device } from '../device/instance';
 import { navigate } from '../router';
-import { planStore } from '../store/plan';
+import { activePlan } from '../store/activePlan';
 import { sessionStore } from '../store/sessions';
 import { SessionRunner } from './runner';
 import type { PatternId, SpeedLevel } from './patterns';
@@ -31,7 +31,7 @@ export function startSessions(): void {
 
   // Whenever the therapist's plan is set or changed, preselect it in session setup.
   effect(() => {
-    const plan = planStore.plan.value;
+    const plan = activePlan.value?.plan;
     if (!plan) return;
     untracked(() => {
       setupChoice.value = prescribedChoice(plan);

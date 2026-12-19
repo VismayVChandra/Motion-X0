@@ -1,4 +1,4 @@
-import type { Plan } from '../store/plan';
+import { isExerciseDay, type Plan } from '../store/plan';
 import type { SessionRecord } from '../store/sessions';
 
 /** A session counts toward the plan if it lasted at least this share of the prescribed time. */
@@ -68,7 +68,8 @@ export interface TodayProgress {
 export function todayProgress(sessions: SessionRecord[], plan: Plan | null, now = Date.now()): TodayProgress {
   const today = sessionsByDay(sessions).get(dayKey(now));
   const done = doneOnDay(today, plan);
-  const target = plan?.sessionsPerDay ?? 0;
+  // Rest days (not an exercise day in the plan) have no target: nothing is missed.
+  const target = plan && isExerciseDay(plan, now) ? plan.sessionsPerDay : 0;
   const minutes = Math.round((today ?? []).reduce((sum, s) => sum + s.activeSec, 0) / 60);
   return { done, target, complete: target > 0 && done >= target, minutes };
 }
@@ -128,7 +129,7 @@ export function weeklyAdherence(sessions: SessionRecord[], plan: Plan, weeks: nu
     let planned = 0;
     for (let d = 0; d < 7; d++) {
       const day = addDays(weekStart, d);
-      if (day < planStart || day > today) continue;
+      if (day < planStart || day > today || !isExerciseDay(plan, day)) continue; // rest days are not missed
       const doneThatDay = Math.min(plan.sessionsPerDay, doneOnDay(byDay.get(dayKey(day)), plan));
       // Today is still in progress: sessions not done yet are not "missed", so today only
       // counts what has been done so far (it can raise adherence, never lower it).
@@ -162,21 +163,25 @@ export function streaks(sessions: SessionRecord[], plan: Plan | null, now = Date
   const byDay = sessionsByDay(sessions);
   const target = plan?.sessionsPerDay ?? 1;
   const met = (ts: number) => doneOnDay(byDay.get(dayKey(ts)), plan) >= target;
+  // Rest days neither add to a streak nor break it.
+  const rest = (ts: number) => !!plan && !isExerciseDay(plan, ts);
+  const first = Math.min(...sessions.map((s) => s.startedAt));
 
   let current = 0;
-  let day = met(now) ? startOfDay(now) : addDays(now, -1);
-  while (met(day)) {
-    current++;
+  let day = met(now) && !rest(now) ? startOfDay(now) : addDays(now, -1);
+  while (day >= startOfDay(first) && (rest(day) || met(day))) {
+    if (!rest(day)) current++;
     day = addDays(day, -1);
   }
 
-  const first = Math.min(...sessions.map((s) => s.startedAt));
   const total = daysBetween(first, now);
   let best = 0;
   let run = 0;
   for (let i = 0; i <= total; i++) {
-    if (met(addDays(first, i))) best = Math.max(best, ++run);
-    else run = 0;
+    const d = addDays(first, i);
+    if (rest(d)) continue;
+    if (met(d)) best = Math.max(best, ++run);
+    else if (d < startOfDay(now)) run = 0; // an unfinished today does not break the run
   }
   return { current, best: Math.max(best, current) };
 }

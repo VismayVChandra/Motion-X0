@@ -1419,6 +1419,11 @@ legend {
   gap: 8px;
 }
 
+/* Pain 0-10: eleven buttons in two even rows (6 + 5). */
+.comfort-grid.pain-grid {
+  grid-template-columns: repeat(6, 1fr);
+}
+
 .cbtn {
   min-height: 60px;
   border-radius: 16px;
@@ -2577,3 +2582,39 @@ details summary {
     order: -1;
   }
 }
+
+/* Exercise days: seven equal day toggles. */
+.chips.days {
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.chips.days {
+  gap: 4px;
+}
+
+.chips.days .seg-btn {
+  min-width: 0;
+  min-height: 48px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.chips.days .seg-main {
+  font-size: 14px;
+}
+
+.chips.days .seg-btn[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.plain-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 15px;
+}
+

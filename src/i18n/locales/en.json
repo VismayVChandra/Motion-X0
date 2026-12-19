@@ -286,7 +286,8 @@
     "fromTherapist": "From your therapist:",
     "completeMsg": "Today’s plan is complete. Well done.",
     "extra": "Extra session",
-    "startNext": "Start next session"
+    "startNext": "Start next session",
+    "restDay": "Rest day today. You can still do an extra session."
   },
   "setup": {
     "running": "A session is running",
@@ -407,7 +408,32 @@
     "setsUnit": "sets",
     "setsWork": "Exercise per set",
     "setsRest": "Rest between sets (motor stopped)",
-    "setsTotal": "Session length: {time}"
+    "setsTotal": "Session length: {time}",
+    "painShort": "pain before {n}/10",
+    "days": "Exercise days",
+    "daysDesc": "Rest days are not counted as missed and do not break the streak.",
+    "progression": "Automatic progression",
+    "progressionDesc": "Steps the plan up on a schedule, only if the patient did at least {n} sessions with a comfort score and comfort was good. Otherwise it holds.",
+    "progEvery": "Check every",
+    "progDays": "days",
+    "progIncrease": "What increases",
+    "prog_duration": "Longer",
+    "prog_durationDesc": "next length, or +1 set",
+    "prog_level": "Faster",
+    "prog_levelDesc": "+1 level, up to the max",
+    "progGate": "Only if average comfort is at most",
+    "progGateUnit": "or less",
+    "painCheck": "Pain check before each session",
+    "painCheckDesc": "The patient rates pain from 0 to 10 before starting. The score is saved with the session.",
+    "painLimit": "Do not start at a pain score of",
+    "progStep": "Step {n}",
+    "progToday": "Today:",
+    "progSets": "{n} sets",
+    "progNext": "Next check: {date}",
+    "progUp": "stepped up (average comfort {avg})",
+    "progTooFew": "held: {n} scored sessions, needs {min}",
+    "progComfort": "held: average comfort {avg}, needs {gate} or less",
+    "progAtMax": "at the maximum: no further step"
   },
   "history": {
     "title": "History",
@@ -472,7 +498,9 @@
     "streak": "Streak",
     "noPlan": "No plan was set.",
     "reviewedBy": "Reviewed by:",
-    "footer": "MOTION-X app {v}."
+    "footer": "MOTION-X app {v}.",
+    "prePain": "Pain before session",
+    "prePainValue": "{n} / 10"
   },
   "simple": {
     "title": "Simple mode",
@@ -539,5 +567,18 @@
     },
     "safetyTitle": "Use under supervision",
     "safetyText": "Not a medical device. Prototype. Stop at once if anything feels uncomfortable."
+  },
+  "pain": {
+    "question": "How much pain do you have right now?",
+    "help": "Tap one number. 0 is no pain, 10 is the worst pain.",
+    "label": "Pain score",
+    "aria0": "0, no pain",
+    "aria10": "10, worst pain",
+    "none": "No pain",
+    "worst": "Worst pain",
+    "stopTitle": "Please rest today",
+    "stopText": "A pain score of {n} is at or above the limit your therapist set. Do not exercise now, and contact your therapist.",
+    "choose": "Choose a number first",
+    "back": "Back"
   }
 }
