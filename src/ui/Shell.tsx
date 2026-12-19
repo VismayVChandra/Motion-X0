@@ -5,6 +5,7 @@ import { hrefFor, route, TAB_FOR, type Route } from '../router';
 import { settingsStore } from '../store/settings';
 import { Icon, type IconName } from './Icon';
 import { effectiveTheme } from './theme';
+import { speak, voiceSupported } from '../voice/voice';
 
 const NAV: { route: Route; key: string; icon: IconName }[] = [
   { route: 'home', key: 'nav.home', icon: 'house' },
@@ -88,6 +89,28 @@ export function Notice() {
   );
 }
 
+/** Voice prompts on/off, one tap from every screen (same setting as in Settings). */
+function VoiceToggle() {
+  if (!voiceSupported()) return null;
+  const on = settingsStore.settings.value.voice;
+  return (
+    <button
+      type="button"
+      class={`icon-btn${on ? ' on' : ''}`}
+      aria-label={t('settings.voice')}
+      aria-pressed={on}
+      title={t('settings.voice')}
+      onClick={() => {
+        settingsStore.update({ voice: !on });
+        if (!on) speak('voice.test', { force: true });
+        else window.speechSynthesis?.cancel();
+      }}
+    >
+      <Icon name={on ? 'volume' : 'volumeOff'} />
+    </button>
+  );
+}
+
 export function Topbar() {
   const theme = effectiveTheme(settingsStore.settings.value.theme);
   return (
@@ -103,6 +126,7 @@ export function Topbar() {
       <div class="topbar-right">
         <BatteryChip />
         <StatusBadge />
+        <VoiceToggle />
         <button
           type="button"
           class="icon-btn"
