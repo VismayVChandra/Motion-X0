@@ -2649,3 +2649,29 @@ details summary {
   color: var(--danger-text);
 }
 
+/* Narrow phones (360 px): the top bar keeps every control on screen. The status badge shows its
+   icon only; its words stay available to screen readers. */
+@media (max-width: 400px) {
+  .topbar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .topbar .badge .badge-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .topbar .badge {
+    padding: 5px 8px;
+  }
+}
+

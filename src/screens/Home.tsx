@@ -242,7 +242,8 @@ function PlanCard({ plan, dose, sessions }: { plan: Plan; dose: Plan; sessions: 
 export function SessionRow({ s }: { s: SessionRecord }) {
   const extra = s.endReason === 'estop' ? ` · ${t('end.estopShort')}` : s.endReason === 'ended_early' ? ` · ${t('end.earlyShort')}` : '';
   return (
-    <a class="list-item list-link" href={hrefFor('report', s.id)} aria-label={`${when(s.startedAt)}. ${t('report.open')}`}>
+    <a class="list-item list-link" href={hrefFor('report', s.id)}>
+      <span class="visually-hidden">{t('report.open')}: </span>
       <span class="li-ic">
         <Icon name="activity" />
       </span>

@@ -127,7 +127,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     !plan ||
     name.trim() !== plan.patientName ||
     level !== plan.level ||
-    minutes !== plan.durationMin ||
+    // A sets plan's length comes from its sets, so the minutes chips do not apply to it.
+    (pattern !== 'sets' && minutes !== plan.durationMin) ||
     perDay !== plan.sessionsPerDay ||
     note.trim() !== plan.note ||
     pattern !== plan.pattern ||
