@@ -157,7 +157,8 @@ export class SimDevice implements DeviceClient {
     const j = (scale: number) => (Math.random() - 0.5) * scale;
     return {
       ...s,
-      rpm: s.rpm === null ? null : Math.max(0, Math.round((s.rpm + j(1)) * 10) / 10),
+      // A real speed sensor reads exactly 0 while the crank is still (e.g. inside the ESC's dead zone).
+      rpm: s.rpm === null || s.rpm === 0 ? s.rpm : Math.max(0, Math.round((s.rpm + j(1)) * 10) / 10),
       current: s.current === null ? null : Math.max(0, Math.round((s.current + j(0.06)) * 100) / 100),
     };
   }

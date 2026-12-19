@@ -38,6 +38,8 @@ const DYNAMIC_KEYS = [
   ...AREAS.flatMap((a) => [`area.${a.id}.title`, `area.${a.id}.desc`]),
   ...PROGRAMS.flatMap((p) => ['title', 'goal', 'why'].map((f) => `programs.${p.id}.${f}`)),
   ...['forward', 'backward', 'alternate'].map((d) => `programs.motion_${d}`),
+  'machine.sendingApp',
+  'machine.sendingFirmware',
 ];
 
 describe('locale files', () => {

@@ -1,4 +1,4 @@
-import type { Command, ControlSource, DeviceState, Direction, Level } from './types';
+import type { Calibration, Command, ControlSource, DeviceState, Direction, Level } from './types';
 
 export const PROTOCOL_VERSION = 1;
 export const DEFAULT_DEVICE_URL = 'ws://192.168.4.1/ws';
@@ -26,6 +26,42 @@ export function batteryPercent(v: number, cells: number): number {
     if (c <= V[i]) return Math.round(P[i - 1] + ((P[i] - P[i - 1]) * (c - V[i - 1])) / (V[i] - V[i - 1]));
   }
   return 100;
+}
+
+// ---------- Calibration (same values and rules as firmware config.h / calibrationValid) ----------
+/** ESC pulse for stop, and the hard limits the firmware never goes beyond. */
+export const ESC_STOP_US = 1500;
+export const ESC_MAX_US = 1640;
+export const ESC_MIN_US = 1360;
+/** How fast the firmware lets the calibration pulse change. */
+export const CAL_SLEW_US_PER_S = 60;
+/** Factory values (config.h). */
+export const FACTORY_CALIBRATION: Calibration = { fwd: [1600, 1615, 1625], rev: [1400, 1385, 1375], db: [65, 65], custom: false };
+
+type Triple = [number, number, number];
+const isTriple = (v: unknown): v is Triple => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isInteger(x));
+
+/**
+ * The rules a calibration must meet: forward stop < start < Gentle < Steady < Brisk <= ceiling;
+ * backward the mirror image down to the floor. The start is 5..150 µs from stop.
+ * `reversible: false` skips the backward checks (one-way ESC).
+ */
+export function validCalibration(c: Pick<Calibration, 'fwd' | 'rev' | 'db'>, reversible = true): boolean {
+  const [f1, f2, f3] = c.fwd;
+  const [r1, r2, r3] = c.rev;
+  const [dbF, dbR] = c.db;
+  if (!(dbF >= 5 && dbF <= 150 && f1 >= ESC_STOP_US + dbF)) return false;
+  if (!(f1 < f2 && f2 < f3 && f3 <= ESC_MAX_US)) return false;
+  if (!reversible) return true;
+  if (!(dbR >= 5 && dbR <= 150 && r1 <= ESC_STOP_US - dbR)) return false;
+  return r1 > r2 && r2 > r3 && r3 >= ESC_MIN_US;
+}
+
+function parseCalibration(v: unknown): Calibration | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  if (!isTriple(o.fwd) || !isTriple(o.rev) || !Array.isArray(o.db) || o.db.length !== 2 || !o.db.every((x) => Number.isInteger(x))) return null;
+  return { fwd: o.fwd, rev: o.rev, db: [o.db[0] as number, o.db[1] as number], custom: o.custom === true };
 }
 
 export const isDirection = (v: unknown): v is Direction => v === 'fwd' || v === 'rev';
@@ -71,7 +107,18 @@ export function parseCommand(raw: string): Command | null {
     case 'estop':
     case 'reset':
     case 'ping':
+    case 'cal_start':
+    case 'cal_end':
+    case 'cal_reset':
       return { cmd: msg.cmd };
+    case 'cal_pulse':
+      if (typeof msg.us !== 'number' || !Number.isInteger(msg.us) || msg.us < 1000 || msg.us > 2000) return null;
+      return { cmd: 'cal_pulse', us: msg.us };
+    case 'cal_save': {
+      const db = msg.db;
+      if (!isTriple(msg.fwd) || !isTriple(msg.rev) || !Array.isArray(db) || db.length !== 2 || !db.every((x) => Number.isInteger(x))) return null;
+      return { cmd: 'cal_save', fwd: msg.fwd, rev: msg.rev, db: [db[0] as number, db[1] as number] };
+    }
     default:
       return null;
   }
@@ -125,6 +172,12 @@ export function parseDeviceMessage(raw: string): DeviceState | null {
     batteryPct:
       typeof msg.battery_pct === 'number' && msg.battery_pct >= 0 && msg.battery_pct <= 100 ? Math.round(msg.battery_pct) : null,
     batteryLow: msg.battery_low === true,
+    fw: typeof msg.fw === 'string' && msg.fw.length <= 20 ? msg.fw : null,
+    // Firmware before 0.10 does not say; the prototype's ESC is bidirectional.
+    reversible: msg.reversible !== false,
+    calActive: msg.cal_active === true,
+    calUs: msg.cal_active === true && typeof msg.cal_us === 'number' && Number.isFinite(msg.cal_us) ? Math.round(msg.cal_us) : null,
+    calib: parseCalibration(msg.cal),
   };
 }
 
@@ -146,5 +199,10 @@ export function encodeState(state: DeviceState): string {
     battery_v: state.batteryV,
     battery_pct: state.batteryPct,
     battery_low: state.batteryLow,
+    fw: state.fw,
+    reversible: state.reversible,
+    cal_active: state.calActive,
+    cal_us: state.calUs,
+    cal: state.calib,
   });
 }

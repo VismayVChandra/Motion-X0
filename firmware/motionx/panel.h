@@ -187,6 +187,11 @@ static void render(uint32_t now, char *l1, char *l2) {
     snprintf(l2, n, "Check, then 1-3");
     return;
   }
+  if (calRun.active) {
+    snprintf(l1, n, "Calibrating");
+    snprintf(l2, n, "%u us   D Stop", (unsigned)(calRun.out + 0.5f));
+    return;
+  }
   if (msgUntilMs && (int32_t)(now - msgUntilMs) < 0) {
     snprintf(l1, n, "%s", msg1);
     snprintf(l2, n, "%s", msg2);

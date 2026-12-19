@@ -35,6 +35,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Machine update files: always straight from the network, never a stale cached copy.
+  if (url.pathname.includes('/machine/')) return;
 
   // Pages: network first (get updates), fall back to the cached app shell offline.
   if (req.mode === 'navigate') {

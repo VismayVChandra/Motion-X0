@@ -8,6 +8,7 @@
 //  - IR remote still works: 0 = stop, 1/2/3 = speed levels
 //  - Optional on-machine panel: 16x2 I2C LCD + 4x4 keypad with a session timer (panel.h)
 //  - Optional telemetry: hall-sensor rpm, INA219 current (report null when absent)
+//  - Speed calibration from the app (stored on the machine) and updates over Wi-Fi (/update)
 //
 //  Safety authority lives HERE, not in the app: boot stopped, ramp, timeout, e-stop latch.
 //  Not a medical device. Prototype. Use under supervision.
@@ -22,7 +23,8 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
-#include <Preferences.h>      // limits survive power-off (ESP32 NVS)
+#include <Preferences.h>      // limits and calibration survive power-off (ESP32 NVS)
+#include <Update.h>           // firmware and app updates over Wi-Fi
 #define NO_LED_FEEDBACK_CODE   // no status LED on this board; also silences an IRremote notice
 #include <IRremote.hpp>
 #include "config.h"
@@ -38,7 +40,7 @@
 Adafruit_INA219 ina219;
 #endif
 
-static const char *FW_VERSION = "0.9.1";
+static const char *FW_VERSION = "0.10.0";
 
 // ---------------------------------------------------------------- Motor state (loop task only)
 enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR, SRC_KEYPAD };
@@ -62,13 +64,19 @@ static Preferences prefs;
 
 // ---------------------------------------------------------------- Commands from the WebSocket task
 // AsyncWebServer callbacks run in the async_tcp task, so they only enqueue; loop() applies.
-enum CmdType : uint8_t { CMD_SET_SPEED, CMD_STOP, CMD_ESTOP, CMD_RESET, CMD_PING, CMD_SET_LIMITS };
+enum CmdType : uint8_t {
+  CMD_SET_SPEED, CMD_STOP, CMD_ESTOP, CMD_RESET, CMD_PING, CMD_SET_LIMITS,
+  CMD_CAL_START, CMD_CAL_PULSE, CMD_CAL_SAVE, CMD_CAL_END, CMD_CAL_RESET
+};
 struct Cmd {
   CmdType type;
   uint8_t level;      // SET_SPEED: level · SET_LIMITS: max level
   uint32_t clientId;
   int8_t dir;         // SET_SPEED: +1 forward, -1 backward, 0 = keep the current direction
   uint8_t maxMin;     // SET_LIMITS: longest keypad timer
+  uint16_t us = 0;    // CAL_PULSE: pulse to drive
+  uint16_t pulses[6] = {};  // CAL_SAVE: forward levels 1-3, backward levels 1-3
+  uint16_t deadband[2] = {};  // CAL_SAVE: start offset forward, backward
 };
 static QueueHandle_t cmdQueue;
 
@@ -92,6 +100,31 @@ static bool currentAvailable = false;
 static DNSServer dns;
 static AsyncWebServer server(80);
 static AsyncWebSocket ws("/ws");
+
+// ---------------------------------------------------------------- Speed calibration (stored on the machine)
+// The pulse for each level and the dead-zone edge. config.h holds the factory values; the app's
+// calibration wizard (docs/protocol.md, "Calibration") stores measured ones in NVS.
+struct Calibration {
+  uint16_t fwd[4];
+  uint16_t rev[4];
+  uint16_t deadbandFwd;
+  uint16_t deadbandRev;
+  bool custom;
+};
+static Calibration cal;
+
+/** Calibration mode: the app drives the ESC pulse directly (slewed, with all the stop rules). */
+struct CalRun {
+  bool active = false;
+  bool exiting = false;          // ramping back to stop before leaving calibration
+  uint16_t target = ESC_STOP_US;
+  float out = ESC_STOP_US;
+  int8_t side = 0;               // +1 / -1: the side of stop last driven (reversing needs a pause)
+  uint32_t stoppedSinceMs = 0;
+} calRun;
+
+#define CAL_SLEW_US_PER_S 60.0f   // how fast the calibration pulse may change
+#define CAL_BLOB_VERSION 1
 
 // ---------------------------------------------------------------- ESC output (works on ESP32 core 2.x and 3.x)
 static const uint8_t ESC_RES_BITS = 16;
@@ -128,9 +161,13 @@ static void escBegin() {
 /** Output 0..1 in direction `dir` → pulse, interpolated between the calibrated per-level pulses. */
 static uint32_t outputToUs(float output, int8_t dir) {
   if (output <= 0.0005f) return ESC_STOP_US;
-  const uint16_t *table = LEVEL_PULSE_US;
+  const uint16_t *table = cal.fwd;
+  uint16_t deadband = cal.deadbandFwd;
 #if ESC_REVERSIBLE
-  if (dir < 0) table = LEVEL_PULSE_REV_US;
+  if (dir < 0) {
+    table = cal.rev;
+    deadband = cal.deadbandRev;
+  }
 #endif
   float scaled = output * 3.0f;
   int lo = (int)scaled;
@@ -140,7 +177,7 @@ static uint32_t outputToUs(float output, int8_t dir) {
   // pulse: the motor does not turn inside the dead zone, so ramping through it would leave the
   // whole visible speed-up (and slow-down) squeezed into a fraction of a second.
   float from = (float)table[lo];
-  if (lo == 0) from = (float)ESC_STOP_US + (table[1] >= ESC_STOP_US ? ESC_DEADBAND_US : -ESC_DEADBAND_US);
+  if (lo == 0) from = (float)ESC_STOP_US + (table[1] >= ESC_STOP_US ? (float)deadband : -(float)deadband);
   float us = from + ((float)table[lo + 1] - from) * frac;
 #if USE_BATTERY && BATTERY_COMPENSATE
   // Same speed at any charge: scale the part of the pulse above the ESC's dead zone by
@@ -151,8 +188,8 @@ static uint32_t outputToUs(float output, int8_t dir) {
     if (k > 1.6f) k = 1.6f;
     const float off = us - (float)ESC_STOP_US;
     const float mag = fabsf(off);
-    if (mag > ESC_DEADBAND_US) {
-      const float scaledMag = ESC_DEADBAND_US + (mag - ESC_DEADBAND_US) * k;
+    if (mag > deadband) {
+      const float scaledMag = deadband + (mag - deadband) * k;
       us = (float)ESC_STOP_US + (off > 0 ? scaledMag : -scaledMag);
     }
   }
@@ -211,8 +248,82 @@ static void saveLimits() {
   prefs.putUChar("max_min", motor.maxMin);
 }
 
+static void calDefaults() {
+  for (int i = 0; i < 4; i++) {
+    cal.fwd[i] = LEVEL_PULSE_US[i];
+#if ESC_REVERSIBLE
+    cal.rev[i] = LEVEL_PULSE_REV_US[i];
+#else
+    cal.rev[i] = ESC_STOP_US;
+#endif
+  }
+  cal.deadbandFwd = ESC_DEADBAND_US;
+  cal.deadbandRev = ESC_DEADBAND_US;
+  cal.custom = false;
+}
+
+/**
+ * The rules a calibration must meet (same as validCalibration in src/device/protocol.ts):
+ * forward stop < start < Gentle < Steady < Brisk <= ceiling; backward the mirror image down to the
+ * floor. The start (dead-zone edge) is 5..150 us from stop and below Gentle.
+ */
+static bool calibrationValid(const uint16_t p[6], const uint16_t db[2]) {
+  if (db[0] < 5 || db[0] > 150 || p[0] <= ESC_STOP_US + db[0] - 1) return false;
+  if (!(p[0] < p[1] && p[1] < p[2] && p[2] <= ESC_MAX_US_LIMIT)) return false;
+#if ESC_REVERSIBLE
+  if (db[1] < 5 || db[1] > 150 || p[3] + db[1] - 1 >= ESC_STOP_US) return false;
+  if (!(p[3] > p[4] && p[4] > p[5] && p[5] >= ESC_MIN_US_LIMIT)) return false;
+#endif
+  return true;
+}
+
+static void calibrationApply(const uint16_t p[6], const uint16_t db[2], bool custom) {
+  cal.fwd[0] = ESC_STOP_US;
+  cal.rev[0] = ESC_STOP_US;
+  for (int i = 0; i < 3; i++) {
+    cal.fwd[i + 1] = p[i];
+#if ESC_REVERSIBLE
+    cal.rev[i + 1] = p[i + 3];
+#endif
+  }
+  cal.deadbandFwd = db[0];
+#if ESC_REVERSIBLE
+  cal.deadbandRev = db[1];
+#endif
+  cal.custom = custom;
+}
+
+/** Stored layout: version, 6 pulses, 2 dead-zone edges. */
+static void calibrationSave() {
+  uint16_t blob[9] = {CAL_BLOB_VERSION, cal.fwd[1], cal.fwd[2], cal.fwd[3], cal.rev[1], cal.rev[2], cal.rev[3],
+                      cal.deadbandFwd, cal.deadbandRev};
+  prefs.putBytes("cal", blob, sizeof blob);
+}
+
+static void calibrationLoad() {
+  calDefaults();
+  uint16_t blob[9] = {};
+  if (prefs.getBytes("cal", blob, sizeof blob) != sizeof blob || blob[0] != CAL_BLOB_VERSION) return;
+  const uint16_t p[6] = {blob[1], blob[2], blob[3], blob[4], blob[5], blob[6]};
+  const uint16_t db[2] = {blob[7], blob[8]};
+  if (calibrationValid(p, db)) calibrationApply(p, db, true);
+  else Serial.println(F("[cal] stored calibration invalid: using config.h values"));
+}
+
+/** Leave calibration mode at once (stop key, e-stop, fault, lost link). */
+static void calAbort() {
+  if (!calRun.active) return;
+  calRun.active = false;
+  calRun.exiting = false;
+  calRun.out = ESC_STOP_US;
+  calRun.target = ESC_STOP_US;
+  escWriteUs(ESC_STOP_US);
+  Serial.println(F("[cal] stopped"));
+}
+
 // ---------------------------------------------------------------- Motor rules (mirror src/device/motorModel.ts)
-static bool motorRunning() { return motor.output > 0.0005f; }
+static bool calMoving() { return calRun.active && fabsf(calRun.out - (float)ESC_STOP_US) >= 0.5f; }
+static bool motorRunning() { return motor.output > 0.0005f || calMoving(); }
 static bool motorActive() { return motorRunning() || motor.target > 0; }
 
 /** Level the output has actually reached (rounds toward where it came from while ramping). */
@@ -233,6 +344,7 @@ static void applyCommand(const Cmd &c, Source from) {
     case CMD_PING:
       break;
     case CMD_ESTOP:
+      calAbort();
       motor.output = 0;          // immediate, no ramp
       motor.target = 0;
       motor.fault = FAULT_ESTOP;
@@ -240,7 +352,8 @@ static void applyCommand(const Cmd &c, Source from) {
       Serial.println(F("[motor] EMERGENCY STOP"));
       break;
     case CMD_STOP:
-      motor.target = 0;           // stop always wins, from any source
+      calAbort();                 // stop always wins, from any source (calibration too)
+      motor.target = 0;
       break;
     case CMD_RESET:
       if (!motorRunning() && (motor.fault == FAULT_ESTOP || motor.fault == FAULT_HEARTBEAT || motor.fault == FAULT_STALL)) {
@@ -250,9 +363,11 @@ static void applyCommand(const Cmd &c, Source from) {
       break;
     case CMD_SET_SPEED:
       if (c.level == 0) {
+        calAbort();
         motor.target = 0;
         break;
       }
+      if (calRun.active) break;  // calibrating: speed keys do nothing (0 / D / Stop still stop)
       if (motor.fault == FAULT_ESTOP || motor.fault == FAULT_NOT_ARMED || motor.fault == FAULT_BATTERY) break;  // latched / not ready / battery too low
       // After a jam stop, a deliberate new speed request (someone checked the machine) clears it.
       if (motor.fault == FAULT_STALL) motor.fault = FAULT_NONE;
@@ -277,6 +392,88 @@ static void applyCommand(const Cmd &c, Source from) {
       if (motor.target > motor.maxLevel) motor.target = motor.maxLevel;  // a lower limit applies at once
       break;
     }
+    case CMD_CAL_START:
+      // Only from a standstill with nothing wrong, and only from the app.
+      if (from != SRC_APP || calRun.active || motorActive() || motor.fault != FAULT_NONE) break;
+      calRun.active = true;
+      calRun.exiting = false;
+      calRun.target = ESC_STOP_US;
+      calRun.out = ESC_STOP_US;
+      calRun.side = 0;
+      calRun.stoppedSinceMs = millis();
+      motor.source = SRC_APP;
+      Serial.println(F("[cal] calibration mode"));
+      break;
+    case CMD_CAL_PULSE: {
+      if (!calRun.active || calRun.exiting) break;
+#if ESC_REVERSIBLE
+      const uint16_t lo = ESC_MIN_US_LIMIT;
+#else
+      const uint16_t lo = ESC_STOP_US;
+#endif
+      calRun.target = c.us < lo ? lo : c.us > ESC_MAX_US_LIMIT ? ESC_MAX_US_LIMIT : c.us;
+      break;
+    }
+    case CMD_CAL_SAVE:
+      if (!calRun.active || calRun.exiting) break;
+      if (!calibrationValid(c.pulses, c.deadband)) {
+        Serial.println(F("[cal] values rejected"));
+        break;
+      }
+      calibrationApply(c.pulses, c.deadband, true);
+      calibrationSave();
+      Serial.printf("[cal] saved: fwd %u/%u/%u (start +%u)\n", cal.fwd[1], cal.fwd[2], cal.fwd[3], cal.deadbandFwd);
+      calRun.target = ESC_STOP_US;  // ramp back to stop, then leave calibration
+      calRun.exiting = true;
+      break;
+    case CMD_CAL_END:
+      if (!calRun.active) break;
+      calRun.target = ESC_STOP_US;
+      calRun.exiting = true;
+      break;
+    case CMD_CAL_RESET:
+      if (calRun.active || motorActive()) break;
+      calDefaults();
+      prefs.remove("cal");
+      Serial.println(F("[cal] factory values (config.h) restored"));
+      break;
+  }
+}
+
+/** Calibration mode step: slew the pulse toward the target, pausing at stop before reversing. */
+static void calStep(uint32_t dtMs, uint32_t now) {
+  if (motor.fault != FAULT_NONE) {  // battery cut-off or anything else: out at once
+    calAbort();
+    return;
+  }
+  if (now - motor.lastAppMsgMs > HEARTBEAT_TIMEOUT_MS) {
+    calAbort();
+    motor.fault = FAULT_HEARTBEAT;
+    Serial.println(F("[cal] heartbeat timeout -> stopped"));
+    return;
+  }
+  const float stop = (float)ESC_STOP_US;
+  const int8_t want = calRun.target > ESC_STOP_US ? 1 : calRun.target < ESC_STOP_US ? -1 : 0;
+  const int8_t have = calRun.out > stop + 0.25f ? 1 : calRun.out < stop - 0.25f ? -1 : 0;
+  float goal = (float)calRun.target;
+  if (have != 0 && want != have) goal = stop;  // through stop first
+  if (have == 0 && want != 0 && calRun.side != 0 && want != calRun.side && now - calRun.stoppedSinceMs < REVERSE_PAUSE_MS)
+    goal = stop;  // stopped, but not long enough to turn the other way yet
+  const float step = CAL_SLEW_US_PER_S * dtMs / 1000.0f;
+  const float before = calRun.out;
+  if (calRun.out < goal) calRun.out = fminf(goal, calRun.out + step);
+  else if (calRun.out > goal) calRun.out = fmaxf(goal, calRun.out - step);
+  if (fabsf(calRun.out - stop) < 0.25f) {
+    if (fabsf(before - stop) >= 0.25f) calRun.stoppedSinceMs = now;
+    calRun.out = stop;
+  } else {
+    calRun.side = calRun.out > stop ? 1 : -1;
+  }
+  escWriteUs((uint32_t)(calRun.out + 0.5f));
+  if (calRun.exiting && calRun.out == stop) {
+    calRun.active = false;
+    calRun.exiting = false;
+    Serial.println(F("[cal] calibration mode ended"));
   }
 }
 
@@ -287,6 +484,11 @@ static void motorStep(uint32_t dtMs) {
   if (motor.fault == FAULT_NOT_ARMED && (int32_t)(now - motor.armedAtMs) >= 0) {
     motor.fault = FAULT_NONE;
     Serial.println(F("[esc] armed"));
+  }
+
+  if (calRun.active) {
+    calStep(dtMs, now);
+    return;
   }
 
   if (motor.source == SRC_APP && motorActive() && motor.fault == FAULT_NONE &&
@@ -372,6 +574,22 @@ static String stateJson() {
   doc["dir"] = motor.dir > 0 ? "fwd" : "rev";
   doc["target_dir"] = motor.targetDir > 0 ? "fwd" : "rev";
   doc["max_level"] = motor.maxLevel;
+  doc["fw"] = FW_VERSION;
+  doc["reversible"] = ESC_REVERSIBLE ? true : false;
+  doc["cal_active"] = calRun.active;
+  if (calRun.active) doc["cal_us"] = (int)(calRun.out + 0.5f);
+  else doc["cal_us"] = nullptr;
+  JsonObject c = doc["cal"].to<JsonObject>();
+  JsonArray fwd = c["fwd"].to<JsonArray>();
+  JsonArray rev = c["rev"].to<JsonArray>();
+  for (int i = 1; i <= 3; i++) {
+    fwd.add(cal.fwd[i]);
+    rev.add(cal.rev[i]);
+  }
+  JsonArray db = c["db"].to<JsonArray>();
+  db.add(cal.deadbandFwd);
+  db.add(cal.deadbandRev);
+  c["custom"] = cal.custom;
   if (batteryAvailable) {
     doc["battery_v"] = roundf(batteryV * 10) / 10;
     doc["battery_pct"] = batteryPercent(batteryV);
@@ -389,7 +607,8 @@ static String stateJson() {
 static uint32_t stateKey() {
   return (uint32_t)reachedLevel() | ((uint32_t)motor.target << 4) | ((uint32_t)motorRunning() << 8) |
          ((uint32_t)motor.fault << 12) | ((uint32_t)motor.source << 16) | ((uint32_t)(motor.dir > 0) << 20) |
-         ((uint32_t)(motor.targetDir > 0) << 21) | ((uint32_t)motor.maxLevel << 22) | ((uint32_t)batteryLow << 24);
+         ((uint32_t)(motor.targetDir > 0) << 21) | ((uint32_t)motor.maxLevel << 22) | ((uint32_t)batteryLow << 24) |
+         ((uint32_t)calRun.active << 25) | ((uint32_t)cal.custom << 26);
 }
 
 static void broadcastState() {
@@ -425,6 +644,31 @@ static void handleWsText(AsyncWebSocketClient *client, const uint8_t *data, size
     c.type = CMD_SET_LIMITS;
     c.level = (uint8_t)lvl;
     c.maxMin = (uint8_t)mins;
+  } else if (!strcmp(cmd, "cal_start")) {
+    c.type = CMD_CAL_START;
+  } else if (!strcmp(cmd, "cal_end")) {
+    c.type = CMD_CAL_END;
+  } else if (!strcmp(cmd, "cal_reset")) {
+    c.type = CMD_CAL_RESET;
+  } else if (!strcmp(cmd, "cal_pulse")) {
+    if (!doc["us"].is<int>()) return;
+    const int us = doc["us"].as<int>();
+    if (us < 1000 || us > 2000) return;  // clamped to the hard limits in applyCommand
+    c.type = CMD_CAL_PULSE;
+    c.us = (uint16_t)us;
+  } else if (!strcmp(cmd, "cal_save")) {
+    JsonArrayConst fwd = doc["fwd"], rev = doc["rev"], db = doc["db"];
+    if (fwd.size() != 3 || rev.size() != 3 || db.size() != 2) return;
+    for (int i = 0; i < 3; i++) {
+      if (!fwd[i].is<int>() || !rev[i].is<int>()) return;
+      c.pulses[i] = (uint16_t)constrain(fwd[i].as<int>(), 0, 3000);
+      c.pulses[i + 3] = (uint16_t)constrain(rev[i].as<int>(), 0, 3000);
+    }
+    for (int i = 0; i < 2; i++) {
+      if (!db[i].is<int>()) return;
+      c.deadband[i] = (uint16_t)constrain(db[i].as<int>(), 0, 1000);
+    }
+    c.type = CMD_CAL_SAVE;
   } else {
     return;  // unknown command: ignored
   }
@@ -518,6 +762,130 @@ static void updateTelemetry(uint32_t dtMs) {
 #endif
 }
 
+// ---------------------------------------------------------------- Updates over Wi-Fi
+// POST /api/update?target=firmware|app with the file (multipart). Firmware goes to the spare OTA
+// slot, so a failed upload leaves the old firmware running; the app image replaces LittleFS. The
+// motor must be stopped and stays stopped during the upload. /update is a page built into the
+// firmware, so it works even when the app files are missing or broken.
+static volatile bool motorIdle = true;        // written by loop(): stopped, not calibrating
+static volatile bool otaBusy = false;
+static volatile uint32_t otaLastDataMs = 0;
+static volatile uint32_t rebootAtMs = 0;
+static AsyncWebServerRequest *otaOwner = nullptr;
+static bool otaApp = false;
+static String otaError;
+
+static const char UPDATE_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>MOTION-X update</title><style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f4f6fa;color:#0f172a}main{max-width:520px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 4px}.card{background:#fff;border:1px solid #dde3ec;border-radius:12px;padding:16px;margin:14px 0}
+h2{font-size:17px;margin:0 0 8px}p{margin:6px 0;color:#475569}input{margin:8px 0;width:100%}
+button{background:#1f57b0;color:#fff;border:0;border-radius:8px;padding:12px 16px;font-size:16px;width:100%}
+button:disabled{opacity:.5}progress{width:100%;height:14px}.msg{font-weight:600}.err{color:#a51818}.ok{color:#166534}a{color:#1f57b0}
+</style></head><body><main><h1>MOTION-X machine update</h1><p id="ver">Firmware: ...</p>
+<p>Keep the machine switched on and the phone near it. The motor must be stopped.</p>
+<div class="card"><h2>1. App (motionx-app.bin)</h2><input type="file" id="fa" accept=".bin"><button id="ba">Upload app</button></div>
+<div class="card"><h2>2. Firmware (motionx-firmware.bin)</h2><p>The machine restarts when it is done (about 20 s).</p>
+<input type="file" id="ff" accept=".bin"><button id="bf">Upload firmware</button></div>
+<progress id="pr" max="100" value="0" hidden></progress><p id="m" class="msg"></p><p><a href="/">Open the app</a></p></main><script>
+const $=i=>document.getElementById(i),m=$('m');
+fetch('/api/info').then(r=>r.json()).then(j=>{$('ver').textContent='Firmware: '+j.fw+(j.app?'':' (app files missing)')}).catch(()=>{});
+function up(t,inp,btn){const f=inp.files[0];if(!f){m.className='msg err';m.textContent='Choose the file first.';return}
+const fd=new FormData();fd.append('file',f,f.name);const x=new XMLHttpRequest();x.open('POST','/api/update?target='+t);
+$('pr').hidden=false;btn.disabled=true;m.className='msg';m.textContent='Uploading...';
+x.upload.onprogress=e=>{if(e.lengthComputable)$('pr').value=Math.round(e.loaded*100/e.total)};
+x.onload=()=>{btn.disabled=false;let j={};try{j=JSON.parse(x.responseText)}catch(e){}
+if(x.status==200){m.className='msg ok';m.textContent=t=='firmware'?'Done. The machine is restarting; reconnect to the MOTION-X Wi-Fi.':'Done. The new app is installed.'}
+else{m.className='msg err';m.textContent='Failed: '+(j.error||x.status)}};
+x.onerror=()=>{btn.disabled=false;m.className='msg err';m.textContent='Connection lost during the upload. Try again.'};x.send(fd)}
+$('ba').onclick=()=>up('app',$('fa'),$('ba'));$('bf').onclick=()=>up('firmware',$('ff'),$('bf'));
+</script></body></html>)HTML";
+
+static bool appFilesPresent() { return LittleFS.exists("/index.html.gz") || LittleFS.exists("/index.html"); }
+
+static void otaFail(const String &why) {
+  if (otaError.length() == 0) otaError = why;
+}
+
+/** Called with each piece of the uploaded file (async_tcp task). */
+static void onUpdateUpload(AsyncWebServerRequest *r, const String &, size_t index, uint8_t *data, size_t len, bool final) {
+  if (index == 0) {
+    if (otaBusy) return;  // another upload is running: this request gets "busy"
+    otaOwner = r;
+    otaError = "";
+    otaApp = r->hasParam("target") && r->getParam("target")->value() == "app";
+    if (!motorIdle) return otaFail("motor_running");
+    // Check the first bytes so the wrong file is never written.
+    if (!otaApp && (len < 1 || data[0] != 0xE9)) return otaFail("not_firmware");
+    if (otaApp && (len < 16 || memcmp(data + 8, "littlefs", 8) != 0)) return otaFail("not_app_image");
+    otaBusy = true;
+    otaLastDataMs = millis();
+    if (otaApp) LittleFS.end();
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, otaApp ? U_SPIFFS : U_FLASH)) {
+      otaFail(Update.errorString());
+      otaBusy = false;
+      if (otaApp) LittleFS.begin(false);
+      return;
+    }
+    Serial.printf("[update] receiving %s\n", otaApp ? "app" : "firmware");
+  }
+  if (r != otaOwner || !otaBusy || otaError.length()) return;
+  otaLastDataMs = millis();
+  if (Update.write(data, len) != len) {
+    otaFail(Update.errorString());
+    Update.abort();
+    return;
+  }
+  if (final && !Update.end(true)) otaFail(Update.errorString());
+}
+
+/** Called once the whole request has arrived. */
+static void onUpdateDone(AsyncWebServerRequest *r) {
+  if (r != otaOwner) {
+    r->send(409, "application/json", "{\"ok\":false,\"error\":\"busy\"}");
+    return;
+  }
+  const bool app = otaApp;
+  const bool ok = otaError.length() == 0 && otaBusy && !Update.hasError() && Update.isFinished();
+  if (otaBusy && !Update.isFinished()) Update.abort();
+  otaBusy = false;
+  otaOwner = nullptr;
+  if (app) LittleFS.begin(false);
+  if (!ok) {
+    String err = otaError.length() ? otaError : String("incomplete");
+    err.replace("\"", "'");
+    Serial.printf("[update] failed: %s\n", err.c_str());
+    r->send(err == "motor_running" ? 409 : 400, "application/json", "{\"ok\":false,\"error\":\"" + err + "\"}");
+    return;
+  }
+  Serial.printf("[update] %s installed\n", app ? "app" : "firmware");
+  r->send(200, "application/json", app ? "{\"ok\":true,\"restart\":false}" : "{\"ok\":true,\"restart\":true}");
+  if (!app) rebootAtMs = millis() + 1500;  // let the answer reach the phone first
+}
+
+/** loop(): keep the motor stopped while updating, give up on a stalled upload, restart when done. */
+static void updateStep(uint32_t now) {
+  motorIdle = !motorRunning() && motor.target == 0 && !calRun.active;
+  if (otaBusy) {
+    motor.target = 0;
+    if (now - otaLastDataMs > 20000) {  // phone left mid-upload
+      Update.abort();
+      otaError = "timeout";
+      otaBusy = false;
+      otaOwner = nullptr;
+      if (otaApp) LittleFS.begin(false);
+      Serial.println(F("[update] upload stalled: cancelled"));
+    }
+  }
+  if (rebootAtMs && (int32_t)(now - rebootAtMs) >= 0) {
+    escWriteUs(ESC_STOP_US);
+    Serial.println(F("[update] restarting into the new firmware"));
+    Serial.flush();
+    delay(100);
+    ESP.restart();
+  }
+}
+
 // ---------------------------------------------------------------- Setup
 void setup() {
   Serial.begin(115200);
@@ -540,6 +908,9 @@ void setup() {
   if (motor.maxLevel < 1 || motor.maxLevel > 3) motor.maxLevel = 3;
   if (motor.maxMin < 1 || motor.maxMin > TIMER_MAX_MIN) motor.maxMin = TIMER_MAX_MIN;
   Serial.printf("[limits] max level %u, keypad timer up to %u min\n", motor.maxLevel, motor.maxMin);
+  calibrationLoad();
+  Serial.printf("[cal] %s: fwd %u/%u/%u start +%u, rev %u/%u/%u start -%u\n", cal.custom ? "calibrated" : "factory",
+                cal.fwd[1], cal.fwd[2], cal.fwd[3], cal.deadbandFwd, cal.rev[1], cal.rev[2], cal.rev[3], cal.deadbandRev);
 
   // 2) Optional sensors.
 #if USE_HALL_RPM
@@ -610,9 +981,17 @@ void setup() {
     r->send(200, "application/json", stateJson());
   });
 
+  // Updates over Wi-Fi: the page is part of the firmware, so it works without the app files.
+  server.on("/update", HTTP_GET, [](AsyncWebServerRequest *r) { r->send(200, "text/html", UPDATE_PAGE); });
+  server.on("/api/info", HTTP_GET, [](AsyncWebServerRequest *r) {
+    String j = String("{\"fw\":\"") + FW_VERSION + "\",\"app\":" + (appFilesPresent() ? "true" : "false") + "}";
+    r->send(200, "application/json", j);
+  });
+  server.on("/api/update", HTTP_POST, onUpdateDone, onUpdateUpload);
+
   // Web app (files are stored gzipped: index.html.gz etc.; served with Content-Encoding: gzip).
   server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html").setCacheControl("no-cache");
-  server.onNotFound([](AsyncWebServerRequest *r) { r->redirect("/"); });
+  server.onNotFound([](AsyncWebServerRequest *r) { r->redirect(appFilesPresent() ? "/" : "/update"); });
   server.begin();
   Serial.println(F("[http] ready: open http://192.168.4.1"));
 }
@@ -631,6 +1010,7 @@ void loop() {
   Cmd c;
   bool answered = false;
   while (xQueueReceive(cmdQueue, &c, 0) == pdTRUE) {
+    if (otaBusy && (c.type == CMD_SET_SPEED || c.type == CMD_CAL_START)) c.type = CMD_PING;  // updating: no motion
     applyCommand(c, SRC_APP);
     answered = true;
   }
@@ -642,6 +1022,7 @@ void loop() {
   if (panel::keypadPoll(now)) broadcastState();
 #endif
   panel::tick(now);
+  updateStep(now);
   const uint32_t dt = now - lastStepMs;
   if (dt >= 10) {
     motorStep(dt);

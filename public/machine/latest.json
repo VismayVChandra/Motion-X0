@@ -1,0 +1,8 @@
+{
+  "fw": "0.10.0",
+  "firmwareBytes": 1103504,
+  "firmwareSha256": "d3ab7758475b8f7155f5289ca696aee5df747159cdd6a757084fdee06e7c5854",
+  "appBytes": 1441792,
+  "appSha256": "8a17a08d69a96b426ffff1684c2cb8ee52f48f54b73abfee6540cfe641bfb096",
+  "built": "2026-12-19"
+}
