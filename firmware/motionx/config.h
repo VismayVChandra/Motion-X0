@@ -59,7 +59,7 @@ static const uint16_t LEVEL_PULSE_REV_US[4] = {
 
 // ---------------------------------------------------------------- Safety (matches docs/protocol.md)
 #define RAMP_UP_PER_S      0.25f    // max output change per second when speeding up (stop -> level 3 >= 4 s)
-#define RAMP_DOWN_PER_S    0.50f    // max output change per second when slowing / stopping
+#define RAMP_DOWN_PER_S    0.33f    // max output change per second when slowing / stopping (level 3 -> stop ~3 s)
 #define HEARTBEAT_TIMEOUT_MS 2000   // app silent this long while it controls the motor -> stop
 #define STATE_INTERVAL_MS  1000     // periodic state broadcast
 
@@ -104,7 +104,8 @@ static const uint16_t LEVEL_PULSE_REV_US[4] = {
 // ESC's dead zone is scaled by BATTERY_REF_V / battery voltage (limited to x0.6 .. x1.6).
 #define BATTERY_COMPENSATE 1
 #define BATTERY_REF_V      11.1f    // battery voltage at which LEVEL_PULSE_US give the speeds you want
-#define ESC_DEADBAND_US    65       // pulse above stop where the motor just starts turning (calibrate)
+#define ESC_DEADBAND_US    65       // pulse above stop where the motor just starts turning (calibrate); also
+                                    // where every ramp from stop begins, so the speed-up is gradual
 
 #ifndef USE_INA219
 #define USE_INA219     0            // needs the "Adafruit INA219" library when enabled

@@ -99,7 +99,7 @@ describe('SimDevice safety rules', () => {
     await runWithHeartbeat(2000);
     sim.send({ cmd: 'stop' });
     expect(sim.getState()?.running).toBe(true); // still ramping down
-    await runWithHeartbeat(1000);
+    await runWithHeartbeat(1500); // level 1 → stop takes about 1 s
     expect(sim.getState()).toMatchObject({ running: false, level: 0, fault: null });
   });
 
@@ -139,7 +139,7 @@ describe('SimDevice safety rules', () => {
     const lastBefore = sim.getLastStateAt()!;
 
     sim.setLinkDown(true);
-    await runWithHeartbeat(4000); // app keeps pinging, but the pings are lost
+    await runWithHeartbeat(5000); // app keeps pinging, but the pings are lost (2 s timeout + gentle stop)
     expect(sim.getLastStateAt()).toBe(lastBefore); // app sees silence → "connection lost"
     expect(sim.getMotorOutput()).toBe(0); // device stopped by itself
 
@@ -168,7 +168,7 @@ describe('SimDevice safety rules', () => {
     await vi.advanceTimersByTimeAsync(5000); // no app heartbeat at all
     expect(sim.getState()).toMatchObject({ running: true, level: 2, source: 'ir', fault: null });
     sim.pressIr(0);
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(3000); // level 2 → stop takes about 2 s
     expect(sim.getState()?.running).toBe(false);
   });
 
@@ -214,11 +214,11 @@ describe('MotorModel: direction and machine limits (Wave 9)', () => {
     m.command({ cmd: 'set_speed', level: 2, dir: 'rev' }, 5_000);
     runTo(5_800);
     expect(m.getState()).toMatchObject({ dir: 'fwd', targetDir: 'rev', running: true }); // still slowing
-    runTo(6_600); // stopped (ramp down 0.5/s from 2/3 takes about 1.3 s)
+    runTo(7_200); // stopped (ramp down 1/3 per second from 2/3 takes about 2 s)
     expect(m.getState()).toMatchObject({ running: false, dir: 'fwd' }); // pausing, not reversed yet
-    runTo(7_500);
+    runTo(8_200);
     expect(m.getState().dir).toBe('rev');
-    runTo(11_000);
+    runTo(12_000);
     expect(m.getState()).toMatchObject({ level: 2, dir: 'rev', running: true });
   });
 

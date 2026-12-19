@@ -10,8 +10,8 @@ import type { Command, ControlSource, DeviceState, Direction, FaultCode, Level }
 
 /** Max output change per second when speeding up (stopped → full takes ≥ 4 s). */
 export const RAMP_UP_PER_S = 0.25;
-/** Max output change per second when slowing down or stopping. */
-export const RAMP_DOWN_PER_S = 0.5;
+/** Max output change per second when slowing down or stopping (level 3 → stop takes about 3 s). */
+export const RAMP_DOWN_PER_S = 0.33;
 /** Internal integration step, so long gaps between ticks still apply rules in order. */
 const STEP_MS = 50;
 const EPS = 1e-6;

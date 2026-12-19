@@ -38,7 +38,7 @@
 Adafruit_INA219 ina219;
 #endif
 
-static const char *FW_VERSION = "0.9.0";
+static const char *FW_VERSION = "0.9.1";
 
 // ---------------------------------------------------------------- Motor state (loop task only)
 enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR, SRC_KEYPAD };
@@ -136,7 +136,12 @@ static uint32_t outputToUs(float output, int8_t dir) {
   int lo = (int)scaled;
   if (lo >= 3) return table[3];
   float frac = scaled - lo;
-  float us = (float)table[lo] + ((float)table[lo + 1] - (float)table[lo]) * frac;
+  // Between stop and level 1, ramp from the edge of the ESC's dead zone, not from the stop
+  // pulse: the motor does not turn inside the dead zone, so ramping through it would leave the
+  // whole visible speed-up (and slow-down) squeezed into a fraction of a second.
+  float from = (float)table[lo];
+  if (lo == 0) from = (float)ESC_STOP_US + (table[1] >= ESC_STOP_US ? ESC_DEADBAND_US : -ESC_DEADBAND_US);
+  float us = from + ((float)table[lo + 1] - from) * frac;
 #if USE_BATTERY && BATTERY_COMPENSATE
   // Same speed at any charge: scale the part of the pulse above the ESC's dead zone by
   // reference / actual voltage (a full pack gets a smaller pulse, a low one a larger pulse).

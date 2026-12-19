@@ -16,7 +16,7 @@ The ESP32 sketch is in [`firmware/motionx/`](../firmware/motionx):
 ## What the firmware does
 
 - **Boots stopped.** The ESC gets `ESC_STOP_US` for `ESC_ARM_MS` (3 s) so it arms; speed commands are refused until then (`fault: "esc_not_armed"`).
-- **Ramps every change.** Speed-up is limited to 25 % of full output per second, slow-down to 50 %/s. Stopped → level 3 takes at least 4 s.
+- **Ramps every change.** Speed-up is limited to 25 % of full output per second, slow-down to 33 %/s: stopped → level 3 takes about 4 s, level 3 → stopped about 3 s. Ramps from stop begin at the edge of the ESC's dead zone (`ESC_DEADBAND_US`), so the whole ramp is a visible change of speed instead of a jump.
 - **Hard ceiling.** No pulse above `ESC_MAX_US_LIMIT` (1300 µs by default) is ever sent, whatever the levels say.
 - **Heartbeat timeout.** If the app started the motor and sends nothing for 2 s, the motor ramps to a stop and `fault: "heartbeat_timeout"` is set.
 - **Emergency stop** cuts output instantly and latches until `reset` from the app (or a power cycle). The IR remote cannot clear it.
@@ -213,7 +213,7 @@ pio device monitor
 ## 3. First boot: what the serial log should say (115200 baud)
 
 ```
-MOTION-X firmware 0.9.0
+MOTION-X firmware 0.9.1
 Not a medical device. Prototype. Use under supervision.
 [esc] arming: holding 1500 us for 4000 ms
 [limits] max level 3, keypad timer up to 60 min
