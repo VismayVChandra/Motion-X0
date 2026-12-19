@@ -1,4 +1,5 @@
 import { device } from '../device/instance';
+import { CallCaregiver } from '../ui/CallCaregiver';
 import { t } from '../i18n';
 import { hrefFor } from '../router';
 import { runner } from '../session/instance';
@@ -187,6 +188,7 @@ export function LiveSession() {
           {t('live.pause')}
         </button>
       )}
+      <CallCaregiver />
       <button type="button" class="btn btn-ghost btn-block" onClick={() => runner.end()}>
         <Icon name="flag" />
         {t('live.endNow')}

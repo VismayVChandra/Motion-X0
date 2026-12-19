@@ -4,6 +4,8 @@ import { streaks, todayProgress } from '../progress/stats';
 import { hrefFor, navigate } from '../router';
 import { runner, setupChoice } from '../session/instance';
 import { prescribedChoice } from '../session/prescription';
+import { openTherapistView } from '../ui/PinGate';
+import { CallCaregiver } from '../ui/CallCaregiver';
 import { isExerciseDay, planStore, type Plan } from '../store/plan';
 import { todaysPlan } from '../store/activePlan';
 import { sessionStore, type SessionRecord } from '../store/sessions';
@@ -89,6 +91,8 @@ export function Home() {
         </a>
       )}
 
+      <CallCaregiver />
+
       <section class="stack" style={{ gap: '8px' }} aria-labelledby="recent-title">
         <div class="row-between">
           <h2 id="recent-title">{t('home.recent')}</h2>
@@ -112,7 +116,7 @@ export function Home() {
         )}
       </section>
 
-      <button type="button" class="btn btn-ghost btn-block" onClick={() => settingsStore.update({ role: 'therapist' })}>
+      <button type="button" class="btn btn-ghost btn-block" onClick={openTherapistView}>
         <Icon name="stethoscope" />
         {t('home.therapistView')}
       </button>

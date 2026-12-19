@@ -1,5 +1,8 @@
 import { route } from './router';
 import { ImportPlan } from './screens/ImportPlan';
+import { FirstRun } from './screens/FirstRun';
+import { Summary } from './screens/Summary';
+import { PinGate } from './ui/PinGate';
 import { DeviceScreen } from './screens/DeviceScreen';
 import { Guide } from './screens/Guide';
 import { History } from './screens/History';
@@ -37,16 +40,20 @@ function Screen() {
       return <Guide />;
     case 'import':
       return <ImportPlan />;
+    case 'summary':
+      return <Summary />;
   }
 }
 
 export function App() {
-  if (settingsStore.settings.value.simpleMode && route.value !== 'report') return <SimpleApp />;
+  if (!settingsStore.settings.value.languageChosen) return <FirstRun />;
+  if (settingsStore.settings.value.simpleMode && route.value !== 'report' && route.value !== 'summary') return <SimpleApp />;
   return (
     <Shell>
       <ErrorBoundary resetKey={route.value}>
         <Screen />
       </ErrorBoundary>
+      <PinGate />
     </Shell>
   );
 }

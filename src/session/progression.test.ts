@@ -110,3 +110,14 @@ describe('exercise days', () => {
     expect(plan({ days: [false, false, false, false, false, false, false] }).days.every(Boolean)).toBe(true);
   });
 });
+
+describe('progress summary', () => {
+  it('sums the period on exercise days and averages comfort and pain', async () => {
+    const { periodSummary } = await import('../progress/stats');
+    const p = plan({ days: [true, true, true, true, true, false, false], progression: { enabled: false } });
+    const s = [0, 1, 2, 3].map((d) => ({ ...session(d, 2 + d), prePain: d })); // Mon-Thu, Fri missed
+    const r = periodSummary(s, p, 7, at(6, 20), { comfort: 5, pain: 3 }); // Sunday evening
+    expect(r).toMatchObject({ done: 4, planned: 5, pct: 80, minutes: 20, avgComfort: 3.5, highComfort: 1, avgPain: 1.5, highPain: 1 });
+    expect(r.sessions).toHaveLength(4);
+  });
+});

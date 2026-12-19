@@ -2675,3 +2675,89 @@ details summary {
   }
 }
 
+/* Therapist PIN dialog */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgb(0 0 0 / 0.45);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.modal {
+  width: 100%;
+  max-width: 380px;
+}
+
+.modal h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pin-input {
+  font-size: 28px;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+/* First open: choose the language */
+.first-run {
+  max-width: 460px;
+  margin: 0 auto;
+  padding-top: 48px;
+  gap: 28px;
+}
+
+.first-run-logo {
+  justify-content: center;
+}
+
+.first-run h1 {
+  font-size: 24px;
+  text-align: center;
+}
+
+/* Caregiver call */
+.call-btn .ic {
+  color: var(--primary);
+}
+
+.huge.call {
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--border-strong);
+  text-decoration: none;
+}
+
+label.btn.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* Progress summary: session table */
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.summary-table th,
+.summary-table td {
+  text-align: left;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.summary-table th {
+  font-weight: 650;
+  color: var(--muted);
+}
+
+a.seg-btn {
+  text-decoration: none;
+  color: inherit;
+}
+

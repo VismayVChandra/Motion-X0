@@ -3,12 +3,14 @@ import { displayDeviceAddress, normalizeDeviceUrl } from '../device/url';
 import { LANGUAGES, t } from '../i18n';
 import { hrefFor } from '../router';
 import { runner } from '../session/instance';
+import { backupFileName, downloadText, makeBackup, parseBackup } from '../store/backup';
 import { makeSampleData } from '../store/demoData';
 import { planStore } from '../store/plan';
 import { sessionStore } from '../store/sessions';
-import { settingsStore, type Role, type ThemePref } from '../store/settings';
+import { cleanPhone, settingsStore, type Role, type ThemePref } from '../store/settings';
 import { Icon, type IconName } from '../ui/Icon';
 import { OpenDeviceApp } from '../ui/OpenDeviceApp';
+import { openTherapistView } from '../ui/PinGate';
 import { Seg, Switch } from '../ui/controls';
 import { speak, voiceSupported } from '../voice/voice';
 
@@ -38,6 +40,46 @@ function Row({
       </div>
       {children}
     </div>
+  );
+}
+
+/** Caregiver or family member the patient can call from the session screens. */
+function CaregiverCard() {
+  const st = settingsStore.settings.value;
+  const [name, setName] = useState(st.caregiverName);
+  const [phone, setPhone] = useState(st.caregiverPhone);
+  const save = () => settingsStore.update({ caregiverName: name, caregiverPhone: cleanPhone(phone) });
+  return (
+    <section class="card" aria-labelledby="cg-title">
+      <h2 id="cg-title" class="eyebrow" style={{ margin: 0 }}>
+        {t('caregiver.title')}
+      </h2>
+      <p class="muted small" style={{ margin: 0 }}>
+        {t('caregiver.desc')}
+      </p>
+      <div class="field">
+        <label for="cg-name">{t('caregiver.name')}</label>
+        <input id="cg-name" class="input" value={name} maxLength={40} autoComplete="off" onInput={(e) => setName(e.currentTarget.value)} onBlur={save} />
+      </div>
+      <div class="field">
+        <label for="cg-phone">{t('caregiver.phone')}</label>
+        <input
+          id="cg-phone"
+          class="input"
+          type="tel"
+          inputMode="tel"
+          value={phone}
+          maxLength={20}
+          autoComplete="off"
+          placeholder="+91 98765 43210"
+          onInput={(e) => setPhone(e.currentTarget.value)}
+          onBlur={() => {
+            setPhone(cleanPhone(phone));
+            save();
+          }}
+        />
+      </div>
+    </section>
   );
 }
 
@@ -185,6 +227,8 @@ export function Settings() {
         )}
       </section>
 
+      <CaregiverCard />
+
       <section class="card" style={{ gap: 0 }} aria-label={t('settings.role')}>
         <p class="eyebrow" style={{ marginBottom: '4px' }}>
           {t('settings.role')}
@@ -194,7 +238,7 @@ export function Settings() {
             compact
             label={t('settings.role')}
             value={s.role}
-            onChange={(role) => update({ role })}
+            onChange={(role) => (role === 'therapist' ? openTherapistView() : update({ role }))}
             options={[
               { value: 'patient', main: t('role.patient') },
               { value: 'therapist', main: t('role.therapist') },
@@ -250,6 +294,60 @@ export function Settings() {
             </button>
           </div>
         )}
+        <div class="set-row column">
+          <div class="set-left">
+            <span class="set-ic">
+              <Icon name="save" />
+            </span>
+            <div>
+              <strong>{t('backup.title')}</strong>
+              <span class="desc">{t('backup.desc')}</span>
+            </div>
+          </div>
+          <div class="btn-pair">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onClick={() => {
+                const text = makeBackup({
+                  settings: settingsStore.settings.peek(),
+                  plan: planStore.plan.peek(),
+                  sessions: sessionStore.sessions.peek(),
+                });
+                downloadText(backupFileName(), text);
+                setDataMsg(t('backup.saved'));
+              }}
+            >
+              {t('backup.save')}
+            </button>
+            <label class={`btn btn-secondary${runner.inProgress.value ? ' disabled' : ''}`}>
+              {t('backup.restore')}
+              <input
+                type="file"
+                accept="application/json,.json"
+                class="visually-hidden"
+                disabled={runner.inProgress.value}
+                onChange={async (e) => {
+                  const file = e.currentTarget.files?.[0];
+                  e.currentTarget.value = '';
+                  if (!file) return;
+                  const b = parseBackup(await file.text());
+                  if (!b) {
+                    setDataMsg(t('backup.invalid'));
+                    return;
+                  }
+                  const msg = t('backup.confirm', { n: b.sessions.length, name: b.plan?.patientName ?? '–' });
+                  if (!window.confirm(msg)) return;
+                  sessionStore.replaceAll(b.sessions);
+                  if (b.plan) planStore.restore(b.plan);
+                  else planStore.clear();
+                  settingsStore.update(b.settings);
+                  setDataMsg(t('backup.restored', { n: b.sessions.length }));
+                }}
+              />
+            </label>
+          </div>
+        </div>
         <div class="set-row column">
           <button
             type="button"

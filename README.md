@@ -29,7 +29,8 @@ The ESP32 runs its own Wi-Fi hotspot (`MOTION-X`) and serves the app at `http://
 - **Therapist:** personalised plan per patient: level, duration or sets with rest (motor stopped), pattern, sessions per day, maximum speed, what the patient may change, personal comfort limit, exercise days, automatic weekly progression (only when comfort is good), pain check before sessions, direction (forward, backward or alternating); send the plan to the patient's phone by QR code; adherence, comfort trend, high scores to review.
 - **Progress:** minutes per day, weekly adherence, comfort trend charts (hand-rolled SVG), streaks.
 - **Access:** English, हिन्दी and ಕನ್ನಡ (add another language with one JSON file), Simple mode, high contrast, voice prompts, 48 px+ touch targets.
-- **Report:** one-page printable session report (saves as PDF).
+- **Report:** one-page printable session report (saves as PDF), and a 7- or 30-day progress summary to print or send to the therapist.
+- **Patient safety and care:** language chosen on first open, therapist PIN protecting the plan, pain trend chart, backup and restore to a file, one-tap call to a caregiver.
 - **Offline:** installable PWA on HTTPS; served from the ESP32 flash on the device (~50 KB gzipped).
 
 ## Quick start
