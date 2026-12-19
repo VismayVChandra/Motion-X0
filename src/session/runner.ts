@@ -1,7 +1,7 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals';
 import type { LinkState } from '../device/controller';
 import type { DeviceState, Level } from '../device/types';
-import { buildSchedule, cyclesFor, phaseAt, type PatternId, type Phase, type SpeedLevel } from './patterns';
+import { buildSchedule, cyclesFor, phaseAt, type PatternId, type Phase, type SetsConfig, type SpeedLevel } from './patterns';
 
 export type RunStatus = 'idle' | 'running' | 'paused' | 'finished';
 /** user: Pause button · connection: link lost · device_stopped: IR remote or device safety stop */
@@ -12,6 +12,8 @@ export interface SessionConfig {
   durationSec: number;
   level: SpeedLevel;
   pattern: PatternId;
+  /** Only for the 'sets' pattern. */
+  sets?: SetsConfig;
 }
 
 export interface SessionResult {
@@ -72,7 +74,7 @@ export class SessionRunner {
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastTick = 0;
   private startedAt = 0;
-  private lastCommanded: SpeedLevel | null = null;
+  private lastCommanded: Level | null = null;
   private commandedAt = 0;
 
   constructor(
@@ -93,7 +95,7 @@ export class SessionRunner {
   start(config: SessionConfig): boolean {
     if (this.canStart()) return false;
     this.config.value = config;
-    this.schedule.value = buildSchedule(config.pattern, config.durationSec, config.level);
+    this.schedule.value = buildSchedule(config.pattern, config.durationSec, config.level, config.sets);
     this.activeMs.value = 0;
     this.cycles.value = 0;
     this.result.value = null;
@@ -192,7 +194,7 @@ export class SessionRunner {
       this.lastCommanded = desired;
       this.commandedAt = now;
     } else if (st && now - this.commandedAt > COMMAND_GRACE_MS) {
-      if (st.targetLevel === 0) {
+      if (st.targetLevel === 0 && desired > 0) {
         this.pauseFor('device_stopped'); // IR remote stop or a device-side safety stop
       } else if (st.targetLevel !== desired) {
         this.device.setLevel(desired); // command was lost or overridden: ask again

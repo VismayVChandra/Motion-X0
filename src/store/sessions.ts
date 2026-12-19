@@ -15,8 +15,8 @@ export const SESSIONS_KEY = 'motionx.sessions.v1';
 export const COMFORT_ADVICE_THRESHOLD = 7;
 export const MAX_NOTE_LENGTH = 500;
 
-export const isHighComfortScore = (score: number | null | undefined) =>
-  typeof score === 'number' && score >= COMFORT_ADVICE_THRESHOLD;
+export const isHighComfortScore = (score: number | null | undefined, limit = COMFORT_ADVICE_THRESHOLD) =>
+  typeof score === 'number' && score >= limit;
 
 const END_REASONS: EndReason[] = ['completed', 'ended_early', 'estop'];
 const num = (v: unknown, min = 0) => (typeof v === 'number' && Number.isFinite(v) && v >= min ? v : null);

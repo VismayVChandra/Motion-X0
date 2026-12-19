@@ -1,4 +1,5 @@
 import { addDays } from '../progress/stats';
+import { DEFAULT_SETS } from '../session/patterns';
 import type { Plan } from './plan';
 import type { SessionRecord } from './sessions';
 
@@ -58,6 +59,11 @@ export function makeSampleData(now = Date.now(), patientName = 'Asha Verma'): { 
     durationMin: 10,
     sessionsPerDay: 2,
     note: 'Keep to level 2 this week. Stop if anything feels uncomfortable.',
+    pattern: 'warmup',
+    sets: { ...DEFAULT_SETS },
+    maxLevel: 2,
+    changes: 'easier',
+    comfortLimit: 7,
     startedAt: started,
     updatedAt: started,
   };

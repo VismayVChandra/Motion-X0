@@ -28,6 +28,8 @@ export function voiceCue(prev: VoiceSnapshot, next: VoiceSnapshot): string | nul
   }
   if (next.status !== 'running') return null;
   if (next.phaseIndex !== prev.phaseIndex) {
+    if (next.phaseLevel === 0) return 'voice.rest'; // rest between prescribed sets: the motor stops
+    if (prev.phaseLevel === 0) return 'voice.nextSet';
     if (next.phaseLevel < prev.phaseLevel) return 'voice.slowDown';
     if (next.phaseLevel > prev.phaseLevel) return 'voice.speedUp';
   }

@@ -2,23 +2,40 @@ import { NOMINAL_RPM } from '../device/protocol';
 import type { Level } from '../device/types';
 
 export type SpeedLevel = 1 | 2 | 3;
-export type PatternId = 'constant' | 'warmup' | 'intervals';
+export type PatternId = 'constant' | 'warmup' | 'intervals' | 'sets';
 
 export const PATTERNS: Record<PatternId, { label: string; desc: string }> = {
   constant: { label: 'Constant', desc: 'Same speed the whole time' },
   warmup: { label: 'Warm-up → Hold → Cool-down', desc: 'Eases in and out gently' },
   intervals: { label: 'Intervals', desc: 'Short busy spells, then rest' },
+  sets: { label: 'Sets with rest', desc: 'Exercise, rest with the motor stopped, repeat' },
 };
+
+/** Therapist-prescribed sets: `count` sets of `workSec` exercise, `restSec` stopped between them. */
+export interface SetsConfig {
+  count: number;
+  workSec: number;
+  restSec: number;
+}
+
+export const SETS_COUNT_MAX = 10;
+export const SETS_WORK_MIN = [1, 2, 3, 5] as const;
+export const SETS_REST_SEC = [30, 60, 120] as const;
+export const DEFAULT_SETS: SetsConfig = { count: 3, workSec: 120, restSec: 60 };
+
+/** Total length of a sets session: rest only between sets, not after the last one. */
+export const setsTotalSec = (s: SetsConfig) => s.count * s.workSec + Math.max(0, s.count - 1) * s.restSec;
 
 export const PATTERN_IDS = Object.keys(PATTERNS) as PatternId[];
 
 export interface Phase {
-  name: 'Steady' | 'Warm-up' | 'Hold' | 'Cool-down' | 'Busy' | 'Rest';
+  name: 'Steady' | 'Warm-up' | 'Hold' | 'Cool-down' | 'Busy' | 'Rest' | 'Set' | 'Break';
   /** Seconds from session start (inclusive). */
   start: number;
   /** Seconds from session start (exclusive). */
   end: number;
-  level: SpeedLevel;
+  /** 0 = motor stopped (the rest between prescribed sets). */
+  level: Level;
 }
 
 /** Share of the session spent warming up and cooling down in the warm-up pattern. */
@@ -31,7 +48,7 @@ export const intervalLength = (durationSec: number) => (durationSec <= 300 ? 30 
  * Turn a pattern into a list of timed phases. Lower phases use the next level down
  * (never below 1); the device ramps between levels, so changes are always gradual.
  */
-export function buildSchedule(pattern: PatternId, durationSec: number, level: SpeedLevel): Phase[] {
+export function buildSchedule(pattern: PatternId, durationSec: number, level: SpeedLevel, sets?: SetsConfig): Phase[] {
   const d = Math.max(1, Math.round(durationSec));
   const easy = Math.max(1, level - 1) as SpeedLevel;
 
@@ -43,6 +60,21 @@ export function buildSchedule(pattern: PatternId, durationSec: number, level: Sp
       { name: 'Hold', start: edge, end: d - edge, level },
       { name: 'Cool-down', start: d - edge, end: d, level: easy },
     ];
+  }
+
+  if (pattern === 'sets') {
+    const s = sets ?? DEFAULT_SETS;
+    const phases: Phase[] = [];
+    let t = 0;
+    for (let i = 0; i < s.count && t < d; i++) {
+      phases.push({ name: 'Set', start: t, end: Math.min(d, t + s.workSec), level });
+      t += s.workSec;
+      if (i < s.count - 1 && t < d) {
+        phases.push({ name: 'Break', start: t, end: Math.min(d, t + s.restSec), level: 0 });
+        t += s.restSec;
+      }
+    }
+    return phases;
   }
 
   if (pattern === 'intervals') {

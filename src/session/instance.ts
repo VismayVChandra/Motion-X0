@@ -5,6 +5,7 @@ import { planStore } from '../store/plan';
 import { sessionStore } from '../store/sessions';
 import { SessionRunner } from './runner';
 import type { PatternId, SpeedLevel } from './patterns';
+import { prescribedChoice } from './prescription';
 
 /** Id of the session just finished, for the comfort check screen. */
 export const lastSessionId = signal<string | null>(null);
@@ -33,7 +34,7 @@ export function startSessions(): void {
     const plan = planStore.plan.value;
     if (!plan) return;
     untracked(() => {
-      setupChoice.value = { ...setupChoice.value, minutes: plan.durationMin, level: plan.level };
+      setupChoice.value = prescribedChoice(plan);
     });
   });
 

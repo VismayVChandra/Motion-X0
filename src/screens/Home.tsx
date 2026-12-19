@@ -3,6 +3,7 @@ import { t, tn } from '../i18n';
 import { streaks, todayProgress } from '../progress/stats';
 import { hrefFor, navigate } from '../router';
 import { runner, setupChoice } from '../session/instance';
+import { prescribedChoice } from '../session/prescription';
 import { planStore, type Plan } from '../store/plan';
 import { sessionStore, type SessionRecord } from '../store/sessions';
 import { settingsStore } from '../store/settings';
@@ -18,7 +19,7 @@ export function greetingKey(now = new Date()) {
 
 /** Open session setup with the plan's level and duration preselected. */
 export function startFromPlan(plan: Plan) {
-  setupChoice.value = { ...setupChoice.value, minutes: plan.durationMin, level: plan.level };
+  setupChoice.value = prescribedChoice(plan);
   navigate('setup');
 }
 

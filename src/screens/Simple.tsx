@@ -2,6 +2,8 @@ import { device } from '../device/instance';
 import { t } from '../i18n';
 import { route } from '../router';
 import { runner, setupChoice } from '../session/instance';
+import { clampChoice, sessionConfigFor } from '../session/prescription';
+import { planStore } from '../store/plan';
 import { settingsStore } from '../store/settings';
 import { Icon } from '../ui/Icon';
 import { mmss } from '../ui/format';
@@ -43,7 +45,7 @@ function SimpleControl() {
   const st = device.state.value;
   const status = runner.status.value;
   const inProgress = status === 'running' || status === 'paused';
-  const choice = setupChoice.value;
+  const choice = clampChoice(setupChoice.value, planStore.plan.value);
   const showStop = inProgress || device.active.value;
 
   if (link !== 'connected' || !st) {
@@ -89,7 +91,7 @@ function SimpleControl() {
         </>
       ) : (
         <div class="simple-timer" role="timer">
-          <div class="t">{mmss(choice.minutes * 60_000)}</div>
+          <div class="t">{mmss(sessionConfigFor(choice, planStore.plan.value).durationSec * 1000)}</div>
           <div class="s">{t('simple.ready', { level: choice.level, name: levelName(choice.level) })}</div>
         </div>
       )}
@@ -108,7 +110,7 @@ function SimpleControl() {
         <button
           type="button"
           class="huge go"
-          onClick={() => runner.start({ durationSec: choice.minutes * 60, level: choice.level, pattern: choice.pattern })}
+          onClick={() => runner.start(sessionConfigFor(choice, planStore.plan.peek()))}
         >
           <Icon name="play" />
           {t('simple.start')}
