@@ -95,16 +95,18 @@ export function Home() {
       <CallCaregiver />
 
       {!inProgress && (
-        <a class="list-item list-link" href={hrefFor('programs')}>
-          <span class="li-ic">
-            <Icon name="book" />
-          </span>
-          <div class="stack">
-            <strong>{t('programs.title')}</strong>
-            <span>{t('programs.homeDesc')}</span>
-          </div>
-          <Icon name="chevronRight" />
-        </a>
+        <div class="list">
+          <a class="list-item list-link" href={hrefFor('programs')}>
+            <span class="li-ic">
+              <Icon name="book" />
+            </span>
+            <div class="stack">
+              <strong>{t('programs.title')}</strong>
+              <span>{t('programs.homeDesc')}</span>
+            </div>
+            <Icon name="chevronRight" />
+          </a>
+        </div>
       )}
 
       <section class="stack" style={{ gap: '8px' }} aria-labelledby="recent-title">
