@@ -58,6 +58,7 @@ const plan = (over: Partial<Plan> = {}): Plan => ({
   painLimit: 7,
   direction: 'forward',
   alternateMin: 2,
+  programId: '',
   startedAt: at(13),
   updatedAt: at(13),
   ...over,

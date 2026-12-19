@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { flatten, interpolate, LANGUAGES, LOCALES } from './index';
+import { AREAS, PROGRAMS } from '../session/programs';
 
 const SRC = join(__dirname, '..');
 const en = LOCALES.en.dict;
@@ -34,6 +35,9 @@ const DYNAMIC_KEYS = [
     (v) => `voice.${v}`,
   ),
   ...['nav.home', 'nav.device', 'nav.history', 'nav.settings'],
+  ...AREAS.flatMap((a) => [`area.${a.id}.title`, `area.${a.id}.desc`]),
+  ...PROGRAMS.flatMap((p) => ['title', 'goal', 'why'].map((f) => `programs.${p.id}.${f}`)),
+  ...['forward', 'backward', 'alternate'].map((d) => `programs.motion_${d}`),
 ];
 
 describe('locale files', () => {

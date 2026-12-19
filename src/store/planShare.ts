@@ -25,6 +25,7 @@ const SHARED_KEYS = [
   'painLimit',
   'direction',
   'alternateMin',
+  'programId',
 ] as const;
 
 function toBase64Url(text: string): string {
@@ -59,7 +60,8 @@ export function encodePlanShare(plan: Plan): string {
 
 /** v2 array → the object sanitizePlan reads. */
 function unpack(arr: unknown[]): Record<string, unknown> | null {
-  if ((arr[0] !== SHARE_VERSION && arr[0] !== 2) || arr.length !== SHARED_KEYS.length + 1) return null;
+  // Links made before programId was added are one value shorter.
+  if ((arr[0] !== SHARE_VERSION && arr[0] !== 2) || (arr.length !== SHARED_KEYS.length + 1 && arr.length !== SHARED_KEYS.length)) return null;
   const o: Record<string, unknown> = { v: arr[0] };
   SHARED_KEYS.forEach((k, i) => (o[k] = arr[i + 1]));
   const sets = o.sets as unknown[];

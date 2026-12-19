@@ -37,6 +37,7 @@ import {
   type Progression,
 } from '../store/plan';
 import { activePlan } from '../store/activePlan';
+import { programById, programWeekNow } from '../session/programs';
 import { planShareUrl } from '../store/planShare';
 import qrcode from 'qrcode-generator';
 import { meta } from '../i18n';
@@ -87,6 +88,7 @@ export function TherapistDashboard() {
       </div>
       <div class={`desk-grid${plan ? ' summary-first' : ''}`}>
         <div class="desk-col">
+          <ProgramCard plan={plan} />
           <PlanForm plan={plan} />
         </div>
         <div class="desk-col">
@@ -116,6 +118,43 @@ export function TherapistDashboard() {
             {t('therapist.toPatient')}
           </button>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** The program the plan came from (with its reasoning), or a way into the library. */
+function ProgramCard({ plan }: { plan: Plan | null }) {
+  const prog = programById(plan?.programId);
+  const week = plan ? programWeekNow(plan) : 1;
+  return (
+    <section class="card" aria-labelledby="prog-lib-title">
+      <h2 id="prog-lib-title">{prog ? t(`programs.${prog.id}.title`) : t('programs.startFrom')}</h2>
+      {prog ? (
+        <>
+          <p class="muted small" style={{ margin: 0 }}>
+            {t(`area.${prog.area}.title`)} ·{' '}
+            {week > prog.weeks ? t('programs.weekDone', { m: prog.weeks }) : t('programs.weekOf', { n: week, m: prog.weeks })}
+          </p>
+          <p style={{ margin: 0 }}>
+            <strong>{t('programs.whyTitle')}:</strong> {t(`programs.${prog.id}.why`)}
+          </p>
+        </>
+      ) : (
+        <p class="muted" style={{ margin: 0 }}>
+          {t('programs.startFromDesc')}
+        </p>
+      )}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        {prog && (
+          <a class="btn btn-tonal" href={hrefFor('program', prog.id)}>
+            {t('programs.view')}
+          </a>
+        )}
+        <a class="btn btn-secondary" href={hrefFor('programs')}>
+          <Icon name="book" />
+          {prog ? t('programs.change') : t('programs.browse')}
+        </a>
       </div>
     </section>
   );
@@ -188,6 +227,7 @@ function PlanForm({ plan }: { plan: Plan | null }) {
       painLimit,
       direction,
       alternateMin: altMin,
+      programId: plan?.programId ?? '',
     });
     setSaved(true);
   };

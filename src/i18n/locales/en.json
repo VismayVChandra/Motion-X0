@@ -696,5 +696,136 @@
     "copyText": "Text to copy into a message",
     "shareText": "MOTION-X progress for {name}, {from} to {to}: {done} of {planned} planned sessions ({pct}%), {min} min of exercise, average comfort {comfort}/10, average pain before sessions {pain}/10.",
     "atOrBelow": "{n} at or below {level}"
+  },
+  "area": {
+    "calf": {
+      "title": "Calf & ankle",
+      "desc": "Tight or sore calves, stiff ankles, swelling after sitting or lying long."
+    },
+    "knee": {
+      "title": "Knee",
+      "desc": "Stiff or painful knees, bending and straightening the knee."
+    },
+    "thigh": {
+      "title": "Thigh",
+      "desc": "Weak or aching thighs, front and back of the upper leg."
+    },
+    "legs": {
+      "title": "Whole leg & blood flow",
+      "desc": "Heavy, cold or restless legs; keeping legs moving through the day."
+    },
+    "start": {
+      "title": "Just starting",
+      "desc": "New to the machine, or getting back to moving after a long rest."
+    }
+  },
+  "programs": {
+    "eyebrow": "Exercise programs",
+    "title": "Exercise programs",
+    "lead": "Pick where you feel the problem. Each area has a few programs that use the machine's motions in different ways.",
+    "homeDesc": "Ready-made plans for calf, knee, thigh and whole-leg problems.",
+    "count": {
+      "one": "{n} program",
+      "other": "{n} programs"
+    },
+    "disclaimer": "General exercise templates, not medical advice. Ask your therapist which one suits you; stop and contact them if pain increases.",
+    "motionsTitle": "The three motions",
+    "motion_forward": "Pedalling forward: the knee bends and straightens and the ankle rocks in an even cycle. Works the front of the thigh and the calf. The gentlest start for most people.",
+    "motion_backward": "Pedalling backward: the same circle the other way. It puts more work on the front of the thigh and asks for more control. Often used once forward feels easy.",
+    "motion_alternate": "Changes between forward and backward every few minutes. Moves the ankle and knee through the cycle from both sides, for even mobility.",
+    "allAreas": "All areas",
+    "perDay": "{n}× a day",
+    "weeks": "{n} weeks",
+    "notFound": "This program is not in the library.",
+    "howTitle": "How to do it",
+    "upTo": "up to {n}",
+    "schedule": "How often",
+    "scheduleValue": "{perDay}× a day, {days} days a week, for {weeks} weeks",
+    "whyTitle": "Why this program",
+    "weekByWeek": "Week by week",
+    "weekN": "Week {n}",
+    "ifComfortable": "if comfortable",
+    "progressionNote": "Each step up happens only if the average comfort over the past week was {gate}/10 or more. Otherwise the dose stays the same.",
+    "noProgression": "The dose stays the same every week.",
+    "safetyTitle": "Safety checks in this plan",
+    "safetyComfort": "The app suggests an easier session when comfort is {n}/10 or lower.",
+    "safetyPain": "Pain is asked before each session; at {n}/10 or more the app advises not to exercise and to contact your therapist.",
+    "safetyStop": "Press the red stop button or E on the remote at any time.",
+    "current": "This is your current program.",
+    "yourName": "Your name",
+    "use": "Use this program",
+    "useFor": "Use for {name}",
+    "createPlan": "Create a plan from this program",
+    "replaces": "This replaces the current plan's exercise. History is kept.",
+    "askTherapist": "Your therapist has set your plan. Ask them before changing to this program.",
+    "tryOnce": "Try one session",
+    "planLine": "Program: {name}",
+    "weekOf": "week {n} of {m}",
+    "weekDone": "all {m} weeks done",
+    "startFrom": "Start from a program",
+    "startFromDesc": "Choose a ready-made plan by body area, then adjust it below.",
+    "view": "View program",
+    "change": "Change program",
+    "browse": "Browse programs",
+    "calf-mobility": {
+      "title": "Calf loosening",
+      "goal": "To-and-fro motion, 5 minutes, twice a day, at slow speed, for 3 weeks.",
+      "why": "Switching direction every minute rocks the ankle up and down from both sides, gently stretching the calf. Slow speed keeps it comfortable; the time grows each week while comfort stays good."
+    },
+    "calf-sets": {
+      "title": "Calf sets with rests",
+      "goal": "3 rounds of 2 minutes to and fro, 1 minute rest between, twice a day, for 2 weeks.",
+      "why": "Short rounds with rests let a sore calf work without tiring. If comfort is good after the first week, the speed goes up one level."
+    },
+    "calf-pumps": {
+      "title": "Calf pump breaks",
+      "goal": "2 minutes forward at slow speed, 4 times a day, for 2 weeks.",
+      "why": "Short, frequent movement squeezes the calf muscle, which helps push blood back up the leg. Useful after long sitting or lying. The dose stays light."
+    },
+    "knee-mobility": {
+      "title": "Knee bending",
+      "goal": "Forward, 10 minutes with a gentle warm-up, twice a day, for 4 weeks.",
+      "why": "The pedal circle bends and straightens the knee again and again without carrying body weight. Starting slow and adding time each week helps a stiff knee move more freely."
+    },
+    "knee-both": {
+      "title": "Knee both ways",
+      "goal": "To-and-fro every 2 minutes, 10 minutes, twice a day, for 3 weeks.",
+      "why": "Forward and backward move the knee through the same range with different muscles leading. Changing direction keeps the knee working evenly. The speed steps up once comfort is good."
+    },
+    "knee-endurance": {
+      "title": "Knee endurance",
+      "goal": "Forward intervals, 15 minutes at medium speed, 5 days a week, for 4 weeks.",
+      "why": "For knees that already move well. Easy and steady stretches alternate so the thigh and knee muscles work longer before tiring. For later stages, once short sessions feel easy."
+    },
+    "thigh-warmup": {
+      "title": "Thigh warm-up",
+      "goal": "Forward, 5 minutes at medium speed, once a day, for 2 weeks.",
+      "why": "A short daily session to wake up the thigh muscles, for example before walking. It stays the same each week."
+    },
+    "thigh-backward": {
+      "title": "Front thigh (backward)",
+      "goal": "Backward, 10 minutes at slow speed, twice a day, 5 days a week, for 3 weeks.",
+      "why": "Pedalling backward puts more work on the front of the thigh, the muscle that steadies the knee. Slow speed first; the speed goes up when comfort is good."
+    },
+    "thigh-intervals": {
+      "title": "Thigh strength intervals",
+      "goal": "Forward intervals, 15 minutes, Monday, Wednesday and Friday, for 4 weeks.",
+      "why": "Harder spells with easier ones between build thigh endurance. Rest days between sessions give the muscles time to recover. Steps up only when comfort is high (8/10)."
+    },
+    "legs-often": {
+      "title": "Move often",
+      "goal": "2 minutes forward at slow speed, 4 times a day, every day, for 2 weeks.",
+      "why": "For people who sit or lie for long hours. Brief, regular movement keeps the legs from getting heavy and stiff. Very light, so no pain check is asked."
+    },
+    "legs-morning": {
+      "title": "Morning loosen-up",
+      "goal": "To-and-fro, 5 minutes with a warm-up, every morning, for 3 weeks.",
+      "why": "Legs are often stiff after the night. Both directions loosen the ankle, knee and hip together. The time grows each week while comfort stays good."
+    },
+    "start-first": {
+      "title": "First steps",
+      "goal": "2 minutes forward at slow speed, twice a day, 5 days a week, for 3 weeks.",
+      "why": "The safest way to get used to the machine. Short sessions at the lowest speed, growing longer each week only when comfort is good."
+    }
   }
 }
