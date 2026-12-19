@@ -93,7 +93,8 @@ The keypad on the machine follows the same rules as the IR remote below (`source
 ## Ramping (firmware)
 
 - Speed-up: at most ¼ of full output per second (stopped → level 3 takes at least 4 s).
-- Slow-down and `stop`: at most ½ of full output per second.
+- Slow-down and `stop`: at most ⅓ of full output per second (level 3 → stop takes about 3 s).
+- Ramps from stop begin at the edge of the ESC's dead zone (`ESC_DEADBAND_US`), where the motor starts turning, so the whole ramp is visible as a gradual change of speed.
 - `estop` and heartbeat timeout: `estop` is immediate; timeout uses the fast slow-down ramp.
 
 ## Nominal rpm per level
