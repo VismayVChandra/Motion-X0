@@ -333,7 +333,11 @@
     "timeline": "Pattern timeline",
     "you": "You",
     "intervalsInfo": "Busy spells at level {level} and rest at level 1, every {every}.",
-    "setsInfo": "{count} sets of {work} at level {level}, {rest} rest between them with the motor stopped."
+    "setsInfo": "{count} sets of {work} at level {level}, {rest} rest between them with the motor stopped.",
+    "dirBackward": "Moving backward, as prescribed.",
+    "dirAlternate": "Now {now}. Direction changes every {every}; the motor stops briefly first.",
+    "dirFwd": "forward",
+    "dirRev": "backward"
   },
   "done": {
     "none": "No session to review",
@@ -433,7 +437,14 @@
     "progUp": "stepped up (average comfort {avg})",
     "progTooFew": "held: {n} scored sessions, needs {min}",
     "progComfort": "held: average comfort {avg}, needs {gate} or less",
-    "progAtMax": "at the maximum: no further step"
+    "progAtMax": "at the maximum: no further step",
+    "direction": "Direction",
+    "directionDesc": "The machine always slows to a stop and pauses before changing direction.",
+    "dir_forward": "Forward",
+    "dir_backward": "Backward",
+    "dir_alternate": "Alternate",
+    "alternateEvery": "Switch direction every",
+    "alternateAria": "Switch every {n} minutes"
   },
   "history": {
     "title": "History",
@@ -525,7 +536,8 @@
     "ended": "Session ended.",
     "estop": "Emergency stop.",
     "rest": "Rest. The motor stops.",
-    "nextSet": "Next set."
+    "nextSet": "Next set.",
+    "direction": "Changing direction. The motor stops first."
   },
   "error": {
     "title": "Something went wrong on this screen",

@@ -42,6 +42,21 @@ static const uint16_t LEVEL_PULSE_US[4] = {
   1625          // 3: Brisk
 };
 
+// ---------------------------------------------------------------- Backward (bidirectional ESC only)
+// Set ESC_REVERSIBLE 0 for a one-way ESC: backward requests are then ignored (always forward).
+// Before reversing, the motor ramps to a stop and stays stopped REVERSE_PAUSE_MS. It never
+// reverses while moving. Calibrate the backward pulses like the forward ones (mirror images
+// of 1600/1615/1625 around 1500 to start with) with the motor unloaded.
+#define ESC_REVERSIBLE     1
+#define ESC_MIN_US_LIMIT   1360     // hard floor: never below this (the backward ceiling)
+#define REVERSE_PAUSE_MS   1000
+static const uint16_t LEVEL_PULSE_REV_US[4] = {
+  ESC_STOP_US,  // 0: stop
+  1400,         // 1: Gentle backward   <- calibrate
+  1385,         // 2: Steady backward
+  1375          // 3: Brisk backward
+};
+
 // ---------------------------------------------------------------- Safety (matches docs/protocol.md)
 #define RAMP_UP_PER_S      0.25f    // max output change per second when speeding up (stop -> level 3 >= 4 s)
 #define RAMP_DOWN_PER_S    0.50f    // max output change per second when slowing / stopping

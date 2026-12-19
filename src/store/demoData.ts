@@ -70,6 +70,8 @@ export function makeSampleData(now = Date.now(), patientName = 'Asha Verma'): { 
     progressFrom: started,
     painCheck: true,
     painLimit: 7,
+    direction: 'forward',
+    alternateMin: 2,
     startedAt: started,
     updatedAt: started,
   };

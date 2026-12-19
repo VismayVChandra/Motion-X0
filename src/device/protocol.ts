@@ -1,4 +1,4 @@
-import type { Command, ControlSource, DeviceState, Level } from './types';
+import type { Command, ControlSource, DeviceState, Direction, Level } from './types';
 
 export const PROTOCOL_VERSION = 1;
 export const DEFAULT_DEVICE_URL = 'ws://192.168.4.1/ws';
@@ -7,6 +7,13 @@ export const DEFAULT_DEVICE_URL = 'ws://192.168.4.1/ws';
 export const HEARTBEAT_INTERVAL_MS = 500;
 /** Device stops the motor after this much silence; app shows "connection lost" after the same. */
 export const HEARTBEAT_TIMEOUT_MS = 2000;
+
+/** Before reversing, the motor must be stopped for this long. */
+export const REVERSE_PAUSE_MS = 1000;
+export const LIMIT_MAX_MIN = 60;
+
+export const isDirection = (v: unknown): v is Direction => v === 'fwd' || v === 'rev';
+const isMaxLevel = (v: unknown): v is 1 | 2 | 3 => v === 1 || v === 2 || v === 3;
 
 /** Nominal crank rpm per level. Simulator model and cycle-count fallback when rpm is null. */
 export const NOMINAL_RPM: Readonly<Record<Level, number>> = { 0: 0, 1: 15, 2: 25, 3: 35 };
@@ -36,7 +43,14 @@ export function parseCommand(raw: string): Command | null {
   if (!msg) return null;
   switch (msg.cmd) {
     case 'set_speed':
-      return isLevel(msg.level) ? { cmd: 'set_speed', level: msg.level } : null;
+      if (!isLevel(msg.level)) return null;
+      if (msg.dir !== undefined && !isDirection(msg.dir)) return null;
+      return msg.dir ? { cmd: 'set_speed', level: msg.level, dir: msg.dir } : { cmd: 'set_speed', level: msg.level };
+    case 'set_limits': {
+      const min = msg.max_min;
+      if (!isMaxLevel(msg.max_level) || typeof min !== 'number' || !Number.isInteger(min) || min < 1 || min > LIMIT_MAX_MIN) return null;
+      return { cmd: 'set_limits', max_level: msg.max_level, max_min: min };
+    }
     case 'stop':
     case 'estop':
     case 'reset':
@@ -87,6 +101,10 @@ export function parseDeviceMessage(raw: string): DeviceState | null {
     current,
     fault: fault === '' ? null : fault,
     source: isSource(msg.source) ? msg.source : 'none',
+    // Firmware before Wave 9 has no direction or limits: forward only, no limit.
+    dir: isDirection(msg.dir) ? msg.dir : 'fwd',
+    targetDir: isDirection(msg.target_dir) ? msg.target_dir : isDirection(msg.dir) ? msg.dir : 'fwd',
+    maxLevel: isMaxLevel(msg.max_level) ? msg.max_level : 3,
   };
 }
 
@@ -102,5 +120,8 @@ export function encodeState(state: DeviceState): string {
     current: state.current,
     fault: state.fault,
     source: state.source,
+    dir: state.dir,
+    target_dir: state.targetDir,
+    max_level: state.maxLevel,
   });
 }

@@ -214,7 +214,19 @@ function Timeline({ schedule, progress, planned }: { schedule: Phase[]; progress
             </span>
           ))}
         </div>
-      ) : schedule.some((p) => p.name === 'Set') ? (
+      ) : null}
+      {runner.config.value?.direction && runner.config.value.direction !== 'forward' && (
+        <p class="muted small" style={{ margin: 0 }}>
+          <Icon name="arrowLeftRight" />{' '}
+          {runner.config.value.direction === 'backward'
+            ? t('live.dirBackward')
+            : t('live.dirAlternate', {
+                now: runner.direction.value === 'rev' ? t('live.dirRev') : t('live.dirFwd'),
+                every: duration(runner.config.value.alternateSec ?? 0),
+              })}
+        </p>
+      )}
+      {showLabels ? null : schedule.some((p) => p.name === 'Set') ? (
         <p class="muted small">
           {t('live.setsInfo', {
             count: schedule.filter((p) => p.name === 'Set').length,

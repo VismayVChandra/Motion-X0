@@ -6,12 +6,27 @@ describe('parseDeviceMessage', () => {
     const s = parseDeviceMessage(
       '{"type":"state","v":1,"level":1,"target_level":2,"running":true,"rpm":18.5,"current":0.9,"fault":null,"source":"app"}',
     );
-    expect(s).toEqual({ level: 1, targetLevel: 2, running: true, rpm: 18.5, current: 0.9, fault: null, source: 'app' });
+    expect(s).toEqual({ level: 1, targetLevel: 2, running: true, rpm: 18.5, current: 0.9, fault: null, source: 'app', dir: 'fwd', targetDir: 'fwd', maxLevel: 3 });
   });
 
   it('accepts the minimal brief format (no v, target_level, source)', () => {
     const s = parseDeviceMessage('{"type":"state","level":2,"running":true,"rpm":null,"current":null,"fault":null}');
-    expect(s).toEqual({ level: 2, targetLevel: 2, running: true, rpm: null, current: null, fault: null, source: 'none' });
+    expect(s).toEqual({ level: 2, targetLevel: 2, running: true, rpm: null, current: null, fault: null, source: 'none', dir: 'fwd', targetDir: 'fwd', maxLevel: 3 });
+  });
+
+  it('reads direction and the machine limit (Wave 9 firmware)', () => {
+    const s = parseDeviceMessage(
+      '{"type":"state","v":1,"level":0,"target_level":2,"running":false,"rpm":null,"current":null,"fault":null,"source":"app","dir":"fwd","target_dir":"rev","max_level":2}',
+    );
+    expect(s).toMatchObject({ dir: 'fwd', targetDir: 'rev', maxLevel: 2 });
+  });
+
+  it('parses direction and limit commands, rejecting bad values', () => {
+    expect(parseCommand('{"cmd":"set_speed","level":2,"dir":"rev"}')).toEqual({ cmd: 'set_speed', level: 2, dir: 'rev' });
+    expect(parseCommand('{"cmd":"set_speed","level":2,"dir":"up"}')).toBeNull();
+    expect(parseCommand('{"cmd":"set_limits","max_level":2,"max_min":15}')).toEqual({ cmd: 'set_limits', max_level: 2, max_min: 15 });
+    expect(parseCommand('{"cmd":"set_limits","max_level":4,"max_min":15}')).toBeNull();
+    expect(parseCommand('{"cmd":"set_limits","max_level":2,"max_min":0}')).toBeNull();
   });
 
   it('treats missing telemetry as null and empty fault as no fault', () => {
@@ -69,7 +84,7 @@ describe('commands', () => {
 
 describe('encodeState', () => {
   it('produces snake_case wire format that parses back', () => {
-    const state = { level: 1, targetLevel: 3, running: true, rpm: 15, current: null, fault: null, source: 'ir' } as const;
+    const state = { level: 1, targetLevel: 3, running: true, rpm: 15, current: null, fault: null, source: 'ir', dir: 'rev', targetDir: 'rev', maxLevel: 2 } as const;
     const wire = JSON.parse(encodeState(state));
     expect(wire).toMatchObject({ type: 'state', v: 1, target_level: 3 });
     expect(parseDeviceMessage(encodeState(state))).toEqual(state);

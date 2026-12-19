@@ -15,6 +15,8 @@ import {
 } from '../session/patterns';
 import {
   ALL_DAYS,
+  ALTERNATE_MIN,
+  DIRECTIONS,
   COMFORT_LIMIT_MAX,
   COMFORT_LIMIT_MIN,
   DEFAULT_PAIN_LIMIT,
@@ -112,6 +114,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
   const [prog, setProg] = useState<Progression>(plan?.progression ?? DEFAULT_PROGRESSION);
   const [painCheck, setPainCheck] = useState(plan?.painCheck ?? false);
   const [painLimit, setPainLimit] = useState(plan?.painLimit ?? DEFAULT_PAIN_LIMIT);
+  const [direction, setDirection] = useState<Plan['direction']>(plan?.direction ?? 'forward');
+  const [altMin, setAltMin] = useState(plan?.alternateMin ?? 2);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const touch = () => setSaved(false);
@@ -133,7 +137,9 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     days.some((d, i) => d !== plan.days[i]) ||
     JSON.stringify(prog) !== JSON.stringify(plan.progression) ||
     painCheck !== plan.painCheck ||
-    painLimit !== plan.painLimit;
+    painLimit !== plan.painLimit ||
+    direction !== plan.direction ||
+    altMin !== plan.alternateMin;
 
   const save = (e: Event) => {
     e.preventDefault();
@@ -157,6 +163,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
       progression: prog,
       painCheck,
       painLimit,
+      direction,
+      alternateMin: altMin,
     });
     setSaved(true);
   };
@@ -176,6 +184,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     setProg(plan?.progression ?? DEFAULT_PROGRESSION);
     setPainCheck(plan?.painCheck ?? false);
     setPainLimit(plan?.painLimit ?? DEFAULT_PAIN_LIMIT);
+    setDirection(plan?.direction ?? 'forward');
+    setAltMin(plan?.alternateMin ?? 2);
     setError(null);
   };
   const pickLevel = (l: SpeedLevel) => {
@@ -357,6 +367,53 @@ function PlanForm({ plan }: { plan: Plan | null }) {
             </button>
           ))}
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend style={{ fontSize: '16px', marginBottom: '2px' }}>{t('therapist.direction')}</legend>
+        <p class="muted small" style={{ margin: '0 0 6px' }}>
+          {t('therapist.directionDesc')}
+        </p>
+        <div class="seg" role="radiogroup" aria-label={t('therapist.direction')}>
+          {DIRECTIONS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              class="seg-btn"
+              role="radio"
+              aria-checked={direction === d}
+              onClick={() => {
+                setDirection(d);
+                touch();
+              }}
+            >
+              <span class="seg-main" style={{ fontSize: '16px' }}>
+                {t(`therapist.dir_${d}`)}
+              </span>
+            </button>
+          ))}
+        </div>
+        {direction === 'alternate' && (
+          <div class="chips" role="radiogroup" aria-label={t('therapist.alternateEvery')} style={{ marginTop: '8px' }}>
+            {ALTERNATE_MIN.map((m) => (
+              <button
+                key={m}
+                type="button"
+                class="seg-btn"
+                role="radio"
+                aria-checked={altMin === m}
+                aria-label={t('therapist.alternateAria', { n: m })}
+                onClick={() => {
+                  setAltMin(m);
+                  touch();
+                }}
+              >
+                <span class="seg-main">{m}</span>
+                <span class="seg-sub">{t('unit.min')}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </fieldset>
 
       <fieldset>

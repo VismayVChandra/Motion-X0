@@ -5,9 +5,21 @@ export type FaultCode = 'estop' | 'heartbeat_timeout' | 'esc_not_armed' | (strin
 
 export type ControlSource = 'app' | 'ir' | 'keypad' | 'none';
 
+/** Direction of motion: forward or backward (bidirectional ESC). */
+export type Direction = 'fwd' | 'rev';
+
+/** Limits stored on the machine; they apply to the app, the IR remote and the keypad. */
+export interface DeviceLimits {
+  /** Highest speed level any control may use (1-3). */
+  maxLevel: 1 | 2 | 3;
+  /** Longest keypad timer in minutes (1-60). */
+  maxMin: number;
+}
+
 /** App → device commands (see docs/protocol.md). */
 export type Command =
-  | { cmd: 'set_speed'; level: Level }
+  | { cmd: 'set_speed'; level: Level; dir?: Direction }
+  | { cmd: 'set_limits'; max_level: 1 | 2 | 3; max_min: number }
   | { cmd: 'stop' }
   | { cmd: 'estop' }
   | { cmd: 'reset' }
@@ -24,6 +36,12 @@ export interface DeviceState {
   current: number | null;
   fault: FaultCode | null;
   source: ControlSource;
+  /** Direction the motor is turning (or last turned). */
+  dir: Direction;
+  /** Direction requested; differs from `dir` while it stops and pauses before reversing. */
+  targetDir: Direction;
+  /** Speed limit stored on the machine (3 = no limit). */
+  maxLevel: 1 | 2 | 3;
 }
 
 /** Transport status, separate from what the device reports. */

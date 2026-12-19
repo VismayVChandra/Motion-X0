@@ -47,6 +47,7 @@ function snapshot(runner: SessionRunner): VoiceSnapshot {
     phaseLevel: phase?.phase.level ?? 0,
     remainingSec: Math.ceil(runner.remainingMs.value / 1000),
     plannedSec: runner.config.value?.durationSec ?? 0,
+    dir: runner.direction.value,
   };
 }
 

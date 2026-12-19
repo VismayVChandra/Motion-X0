@@ -25,6 +25,15 @@ const levelsUpTo = (max: SpeedLevel): SpeedLevel[] => ([1, 2, 3] as SpeedLevel[]
 /** Highest level the patient may use anywhere in the app (setup, Device screen, Simple mode). */
 export const maxLevelFor = (plan: Plan | null): SpeedLevel => plan?.maxLevel ?? 3;
 
+/**
+ * Limits the machine stores and enforces for the IR remote and the keypad too. The keypad timer
+ * may not exceed today's prescribed length unless the patient may change anything.
+ */
+export function machineLimitsFor(plan: Plan | null): { maxLevel: SpeedLevel; maxMin: number } {
+  if (!plan) return { maxLevel: 3, maxMin: 60 };
+  return { maxLevel: plan.maxLevel, maxMin: plan.changes === 'free' ? 60 : Math.min(60, Math.max(1, plan.durationMin)) };
+}
+
 export function setupOptions(plan: Plan | null): SetupOptions {
   const all = [...PLAN_DURATIONS];
   if (!plan) return { durations: all, levels: [1, 2, 3], patterns: OPEN_PATTERNS, locked: false };
@@ -73,8 +82,9 @@ export function clampChoice(choice: SetupChoice, plan: Plan | null): SetupChoice
 /** The runner configuration for a (clamped) choice: sets sessions take their length from the plan. */
 export function sessionConfigFor(choice: SetupChoice, plan: Plan | null): SessionConfig {
   const c = clampChoice(choice, plan);
+  const dir = plan ? { direction: plan.direction, alternateSec: plan.alternateMin * 60 } : {};
   if (c.pattern === 'sets' && plan) {
-    return { durationSec: setsTotalSec(plan.sets), level: c.level, pattern: 'sets', sets: { ...plan.sets } };
+    return { durationSec: setsTotalSec(plan.sets), level: c.level, pattern: 'sets', sets: { ...plan.sets }, ...dir };
   }
-  return { durationSec: c.minutes * 60, level: c.level, pattern: c.pattern === 'sets' ? 'warmup' : c.pattern };
+  return { durationSec: c.minutes * 60, level: c.level, pattern: c.pattern === 'sets' ? 'warmup' : c.pattern, ...dir };
 }

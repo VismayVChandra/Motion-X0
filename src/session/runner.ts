@@ -1,6 +1,6 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals';
 import type { LinkState } from '../device/controller';
-import type { DeviceState, Level } from '../device/types';
+import type { DeviceState, Direction, Level } from '../device/types';
 import { buildSchedule, cyclesFor, phaseAt, type PatternId, type Phase, type SetsConfig, type SpeedLevel } from './patterns';
 
 export type RunStatus = 'idle' | 'running' | 'paused' | 'finished';
@@ -16,6 +16,21 @@ export interface SessionConfig {
   sets?: SetsConfig;
   /** Pain score 0-10 asked before the session (when the plan asks for it). */
   prePain?: number | null;
+  /** Prescribed direction; default forward. */
+  direction?: DirectionMode;
+  /** For 'alternate': switch direction every this many seconds. */
+  alternateSec?: number;
+}
+
+export type DirectionMode = 'forward' | 'backward' | 'alternate';
+
+/** Direction at `activeMs` into the session. */
+export function directionAt(mode: DirectionMode | undefined, alternateSec: number | undefined, activeMs: number): Direction {
+  if (mode === 'backward') return 'rev';
+  if (mode === 'alternate' && alternateSec && alternateSec > 0) {
+    return Math.floor(activeMs / 1000 / alternateSec) % 2 === 1 ? 'rev' : 'fwd';
+  }
+  return 'fwd';
 }
 
 export interface SessionResult {
@@ -37,7 +52,7 @@ export interface SessionDevice {
   readonly state: ReadonlySignal<DeviceState | null>;
   readonly link: ReadonlySignal<LinkState>;
   readonly kind: ReadonlySignal<'real' | 'sim' | null>;
-  setLevel(level: Level): boolean;
+  setLevel(level: Level, dir?: Direction): boolean;
   stop(): boolean;
 }
 
@@ -65,6 +80,8 @@ export class SessionRunner {
   readonly activeMs = signal(0);
   readonly cycles = signal(0);
   readonly result = signal<SessionResult | null>(null);
+  /** Direction the session is asking for right now. */
+  readonly direction = signal<Direction>('fwd');
 
   readonly plannedMs = computed(() => (this.config.value?.durationSec ?? 0) * 1000);
   readonly remainingMs = computed(() => Math.max(0, this.plannedMs.value - this.activeMs.value));
@@ -79,6 +96,7 @@ export class SessionRunner {
   private lastTick = 0;
   private startedAt = 0;
   private lastCommanded: Level | null = null;
+  private lastDir: Direction = 'fwd';
   private commandedAt = 0;
 
   constructor(
@@ -106,6 +124,8 @@ export class SessionRunner {
     this.pauseReason.value = null;
     this.startedAt = Date.now();
     this.lastCommanded = null;
+    this.lastDir = 'fwd';
+    this.direction.value = directionAt(config.direction, config.alternateSec, 0);
     this.status.value = 'running';
     this.lastTick = Date.now();
     this.tick(); // command the first level right away
@@ -193,15 +213,20 @@ export class SessionRunner {
     }
 
     const desired = phaseAt(this.schedule.peek(), active / 1000).phase.level;
-    if (desired !== this.lastCommanded) {
-      this.device.setLevel(desired);
+    const cfg = this.config.peek();
+    const dir = directionAt(cfg?.direction, cfg?.alternateSec, active);
+    this.direction.value = dir;
+    if (desired !== this.lastCommanded || dir !== this.lastDir) {
+      // The machine stops and pauses before turning the other way; the timer keeps running.
+      this.device.setLevel(desired, dir);
       this.lastCommanded = desired;
+      this.lastDir = dir;
       this.commandedAt = now;
     } else if (st && now - this.commandedAt > COMMAND_GRACE_MS) {
       if (st.targetLevel === 0 && desired > 0) {
         this.pauseFor('device_stopped'); // IR remote stop or a device-side safety stop
-      } else if (st.targetLevel !== desired) {
-        this.device.setLevel(desired); // command was lost or overridden: ask again
+      } else if (st.targetLevel !== desired || (desired > 0 && st.targetDir !== dir)) {
+        this.device.setLevel(desired, dir); // command was lost or overridden: ask again
         this.commandedAt = now;
       }
     }

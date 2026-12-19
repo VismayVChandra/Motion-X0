@@ -22,6 +22,7 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <ArduinoJson.h>
+#include <Preferences.h>      // limits survive power-off (ESP32 NVS)
 #define NO_LED_FEEDBACK_CODE   // no status LED on this board; also silences an IRremote notice
 #include <IRremote.hpp>
 #include "config.h"
@@ -37,28 +38,37 @@
 Adafruit_INA219 ina219;
 #endif
 
-static const char *FW_VERSION = "0.7.1";
+static const char *FW_VERSION = "0.8.0";
 
 // ---------------------------------------------------------------- Motor state (loop task only)
 enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR, SRC_KEYPAD };
 enum Fault : uint8_t { FAULT_NONE, FAULT_ESTOP, FAULT_HEARTBEAT, FAULT_NOT_ARMED };
 
 struct Motor {
-  float output = 0.0f;          // 0..1 (0 = ESC_STOP_US)
+  float output = 0.0f;          // 0..1 (0 = ESC_STOP_US), in the current direction
   uint8_t target = 0;           // requested level 0..3
   Fault fault = FAULT_NOT_ARMED;
   Source source = SRC_NONE;
   uint32_t lastAppMsgMs = 0;
   uint32_t armedAtMs = 0;
+  int8_t dir = 1;               // +1 forward, -1 backward: the way the motor turns (or last turned)
+  int8_t targetDir = 1;         // requested direction; reversing goes through a full stop + pause
+  uint32_t stoppedSinceMs = 0;  // when the output last reached zero
+  uint8_t maxLevel = 3;         // limit stored on the machine (therapist's plan); applies to every control
+  uint8_t maxMin = TIMER_MAX_MIN;
 } motor;
+
+static Preferences prefs;
 
 // ---------------------------------------------------------------- Commands from the WebSocket task
 // AsyncWebServer callbacks run in the async_tcp task, so they only enqueue; loop() applies.
-enum CmdType : uint8_t { CMD_SET_SPEED, CMD_STOP, CMD_ESTOP, CMD_RESET, CMD_PING };
+enum CmdType : uint8_t { CMD_SET_SPEED, CMD_STOP, CMD_ESTOP, CMD_RESET, CMD_PING, CMD_SET_LIMITS };
 struct Cmd {
   CmdType type;
-  uint8_t level;
+  uint8_t level;      // SET_SPEED: level · SET_LIMITS: max level
   uint32_t clientId;
+  int8_t dir;         // SET_SPEED: +1 forward, -1 backward, 0 = keep the current direction
+  uint8_t maxMin;     // SET_LIMITS: longest keypad timer
 };
 static QueueHandle_t cmdQueue;
 
@@ -85,7 +95,11 @@ static const uint8_t ESC_CHANNEL = 0;
 
 static void escWriteUs(uint32_t us) {
   if (us > ESC_MAX_US_LIMIT) us = ESC_MAX_US_LIMIT;   // hard ceiling, whatever the maths says
-  if (us < ESC_STOP_US) us = ESC_STOP_US;
+#if ESC_REVERSIBLE
+  if (us < ESC_MIN_US_LIMIT) us = ESC_MIN_US_LIMIT;   // hard floor for backward
+#else
+  if (us < ESC_STOP_US) us = ESC_STOP_US;              // one-way ESC: never below stop
+#endif
   const uint32_t periodUs = 1000000UL / ESC_FREQ_HZ;
   const uint32_t duty = (uint32_t)(((uint64_t)us * ((1UL << ESC_RES_BITS) - 1)) / periodUs);
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -105,14 +119,24 @@ static void escBegin() {
   escWriteUs(ESC_STOP_US);   // boot stopped
 }
 
-/** Output 0..1 → pulse, interpolated between the calibrated per-level pulses. */
-static uint32_t outputToUs(float output) {
+/** Output 0..1 in direction `dir` → pulse, interpolated between the calibrated per-level pulses. */
+static uint32_t outputToUs(float output, int8_t dir) {
   if (output <= 0.0005f) return ESC_STOP_US;
+  const uint16_t *table = LEVEL_PULSE_US;
+#if ESC_REVERSIBLE
+  if (dir < 0) table = LEVEL_PULSE_REV_US;
+#endif
   float scaled = output * 3.0f;
   int lo = (int)scaled;
-  if (lo >= 3) return LEVEL_PULSE_US[3];
+  if (lo >= 3) return table[3];
   float frac = scaled - lo;
-  return (uint32_t)(LEVEL_PULSE_US[lo] + (LEVEL_PULSE_US[lo + 1] - LEVEL_PULSE_US[lo]) * frac + 0.5f);
+  return (uint32_t)((float)table[lo] + ((float)table[lo + 1] - (float)table[lo]) * frac + 0.5f);
+}
+
+/** Store the limits so they apply after a power cycle too (only written when they change). */
+static void saveLimits() {
+  prefs.putUChar("max_level", motor.maxLevel);
+  prefs.putUChar("max_min", motor.maxMin);
 }
 
 // ---------------------------------------------------------------- Motor rules (mirror src/device/motorModel.ts)
@@ -124,6 +148,7 @@ static uint8_t reachedLevel() {
   const float eps = 1e-4f;
   float scaled = motor.output * 3.0f;
   float goal = motor.target / 3.0f;
+  if (motor.targetDir != motor.dir) goal = 0;  // slowing down to reverse
   int lvl = motor.output >= goal ? (int)ceilf(scaled - eps) : (int)floorf(scaled + eps);
   if (lvl < 0) lvl = 0;
   if (lvl > 3) lvl = 3;
@@ -160,9 +185,24 @@ static void applyCommand(const Cmd &c, Source from) {
       // A deliberate new speed request (app back online, or the IR remote at the machine)
       // clears a heartbeat timeout. The e-stop latch above is never cleared this way.
       if (motor.fault == FAULT_HEARTBEAT) motor.fault = FAULT_NONE;
-      motor.target = c.level;
+      motor.target = c.level > motor.maxLevel ? motor.maxLevel : c.level;  // the stored limit, whoever asks
+#if ESC_REVERSIBLE
+      if (c.dir != 0) motor.targetDir = c.dir > 0 ? 1 : -1;  // no dir (IR, keypad, older app): keep it
+#endif
       motor.source = from;
       break;
+    case CMD_SET_LIMITS: {
+      const uint8_t lvl = c.level < 1 ? 1 : c.level > 3 ? 3 : c.level;
+      const uint8_t mins = c.maxMin < 1 ? 1 : c.maxMin > TIMER_MAX_MIN ? TIMER_MAX_MIN : c.maxMin;
+      if (lvl != motor.maxLevel || mins != motor.maxMin) {
+        motor.maxLevel = lvl;
+        motor.maxMin = mins;
+        saveLimits();
+        Serial.printf("[limits] max level %u, keypad timer up to %u min\n", lvl, mins);
+      }
+      if (motor.target > motor.maxLevel) motor.target = motor.maxLevel;  // a lower limit applies at once
+      break;
+    }
   }
 }
 
@@ -182,16 +222,28 @@ static void motorStep(uint32_t dtMs) {
     Serial.println(F("[motor] heartbeat timeout -> stopping"));
   }
 
-  const float goal = motor.target / 3.0f;
+  float goal = motor.target / 3.0f;
+  // Reversing: ramp down to zero, stay stopped REVERSE_PAUSE_MS, then turn the other way.
+  if (motor.targetDir != motor.dir) {
+    goal = 0;
+    if (motor.output <= 0.0005f && now - motor.stoppedSinceMs >= REVERSE_PAUSE_MS) {
+      motor.dir = motor.targetDir;
+      Serial.printf("[motor] direction now %s\n", motor.dir > 0 ? "forward" : "backward");
+    }
+  }
+  const bool wasRunning = motor.output > 0.0005f;
   if (motor.output < goal) {
     motor.output = fminf(goal, motor.output + RAMP_UP_PER_S * dtMs / 1000.0f);
   } else if (motor.output > goal) {
     motor.output = fmaxf(goal, motor.output - RAMP_DOWN_PER_S * dtMs / 1000.0f);
   }
-  if (motor.output < 0.0005f) motor.output = 0;
+  if (motor.output < 0.0005f) {
+    if (wasRunning) motor.stoppedSinceMs = now;
+    motor.output = 0;
+  }
 
   if (motor.fault == FAULT_NOT_ARMED) escWriteUs(ESC_STOP_US);
-  else escWriteUs(outputToUs(motor.output));
+  else escWriteUs(outputToUs(motor.output, motor.dir));
 }
 
 // ---------------------------------------------------------------- State message
@@ -223,6 +275,9 @@ static String stateJson() {
   if (f) doc["fault"] = f;
   else doc["fault"] = nullptr;
   doc["source"] = sourceName(motor.source);
+  doc["dir"] = motor.dir > 0 ? "fwd" : "rev";
+  doc["target_dir"] = motor.targetDir > 0 ? "fwd" : "rev";
+  doc["max_level"] = motor.maxLevel;
   String out;
   serializeJson(doc, out);
   return out;
@@ -231,7 +286,8 @@ static String stateJson() {
 /** Key of the fields whose change triggers an immediate broadcast (not continuous telemetry). */
 static uint32_t stateKey() {
   return (uint32_t)reachedLevel() | ((uint32_t)motor.target << 4) | ((uint32_t)motorRunning() << 8) |
-         ((uint32_t)motor.fault << 12) | ((uint32_t)motor.source << 16);
+         ((uint32_t)motor.fault << 12) | ((uint32_t)motor.source << 16) | ((uint32_t)(motor.dir > 0) << 20) |
+         ((uint32_t)(motor.targetDir > 0) << 21) | ((uint32_t)motor.maxLevel << 22);
 }
 
 static void broadcastState() {
@@ -245,7 +301,7 @@ static void handleWsText(AsyncWebSocketClient *client, const uint8_t *data, size
   if (deserializeJson(doc, data, len)) return;  // malformed: ignored, not a heartbeat
   const char *cmd = doc["cmd"];
   if (!cmd) return;
-  Cmd c{CMD_PING, 0, client->id()};
+  Cmd c{CMD_PING, 0, client->id(), 0, 0};
   if (!strcmp(cmd, "ping")) c.type = CMD_PING;
   else if (!strcmp(cmd, "stop")) c.type = CMD_STOP;
   else if (!strcmp(cmd, "estop")) c.type = CMD_ESTOP;
@@ -256,6 +312,17 @@ static void handleWsText(AsyncWebSocketClient *client, const uint8_t *data, size
     if (lvl < 0 || lvl > 3) return;
     c.type = CMD_SET_SPEED;
     c.level = (uint8_t)lvl;
+    const char *dir = doc["dir"] | "";
+    if (!strcmp(dir, "fwd")) c.dir = 1;
+    else if (!strcmp(dir, "rev")) c.dir = -1;
+    else if (*dir) return;  // unknown direction: ignored
+  } else if (!strcmp(cmd, "set_limits")) {
+    if (!doc["max_level"].is<int>() || !doc["max_min"].is<int>()) return;
+    const int lvl = doc["max_level"].as<int>(), mins = doc["max_min"].as<int>();
+    if (lvl < 1 || lvl > 3 || mins < 1 || mins > TIMER_MAX_MIN) return;
+    c.type = CMD_SET_LIMITS;
+    c.level = (uint8_t)lvl;
+    c.maxMin = (uint8_t)mins;
   } else {
     return;  // unknown command: ignored
   }
@@ -356,6 +423,14 @@ void setup() {
   Serial.flush();
 
   cmdQueue = xQueueCreate(16, sizeof(Cmd));
+
+  // Limits from the therapist's plan, kept across power cycles.
+  prefs.begin("motionx", false);
+  motor.maxLevel = prefs.getUChar("max_level", 3);
+  motor.maxMin = prefs.getUChar("max_min", TIMER_MAX_MIN);
+  if (motor.maxLevel < 1 || motor.maxLevel > 3) motor.maxLevel = 3;
+  if (motor.maxMin < 1 || motor.maxMin > TIMER_MAX_MIN) motor.maxMin = TIMER_MAX_MIN;
+  Serial.printf("[limits] max level %u, keypad timer up to %u min\n", motor.maxLevel, motor.maxMin);
 
   // 2) Optional sensors.
 #if USE_HALL_RPM

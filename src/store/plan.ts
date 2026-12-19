@@ -59,13 +59,17 @@ export interface Plan {
   /** Ask for a 0-10 pain score before each session; at or above painLimit the session does not start. */
   painCheck: boolean;
   painLimit: number;
+  /** Prescribed direction (bidirectional machine); the patient cannot change it. */
+  direction: 'forward' | 'backward' | 'alternate';
+  /** For 'alternate': minutes in each direction before switching. */
+  alternateMin: number;
   /** When the plan was first created; adherence counts from this day. */
   startedAt: number;
   updatedAt: number;
 }
 
 export type PlanInput = Pick<Plan, 'patientName' | 'level' | 'durationMin' | 'sessionsPerDay' | 'note'> &
-  Partial<Pick<Plan, 'pattern' | 'sets' | 'maxLevel' | 'changes' | 'comfortLimit' | 'days' | 'progression' | 'painCheck' | 'painLimit'>>;
+  Partial<Pick<Plan, 'pattern' | 'sets' | 'maxLevel' | 'changes' | 'comfortLimit' | 'days' | 'progression' | 'painCheck' | 'painLimit' | 'direction' | 'alternateMin'>>;
 
 export const PLAN_KEY = 'motionx.plan.v1';
 export const PLAN_DURATIONS = [2, 5, 10, 15, 20] as const;
@@ -77,6 +81,8 @@ export const COMFORT_LIMIT_MAX = 9;
 export const PAIN_LIMIT_MIN = 3;
 export const PAIN_LIMIT_MAX = 9;
 export const DEFAULT_PAIN_LIMIT = 7;
+export const DIRECTIONS: Plan['direction'][] = ['forward', 'backward', 'alternate'];
+export const ALTERNATE_MIN = [1, 2, 5] as const;
 
 function sanitizeProgression(raw: unknown): Progression {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -147,6 +153,8 @@ export function sanitizePlan(raw: unknown): Plan | null {
     progression: sanitizeProgression(r.progression),
     painCheck: r.painCheck === true,
     painLimit: clampInt(r.painLimit, PAIN_LIMIT_MIN, PAIN_LIMIT_MAX, DEFAULT_PAIN_LIMIT),
+    direction: DIRECTIONS.includes(r.direction as Plan['direction']) ? (r.direction as Plan['direction']) : 'forward',
+    alternateMin: ALTERNATE_MIN.includes(r.alternateMin as (typeof ALTERNATE_MIN)[number]) ? (r.alternateMin as number) : 2,
     startedAt,
     updatedAt: typeof r.updatedAt === 'number' && r.updatedAt > 0 ? r.updatedAt : now,
     progressFrom: typeof r.progressFrom === 'number' && r.progressFrom > 0 ? r.progressFrom : startedAt,

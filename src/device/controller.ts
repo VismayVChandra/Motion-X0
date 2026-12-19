@@ -2,7 +2,7 @@ import { computed, signal } from '@preact/signals';
 import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS } from './protocol';
 import { ConnectError, type ConnectErrorCode } from './real';
 import { SimDevice } from './sim';
-import type { Command, ConnectionStatus, DeviceClient, DeviceState, Level, Unsubscribe } from './types';
+import type { Command, ConnectionStatus, DeviceClient, DeviceLimits, DeviceState, Direction, Level, Unsubscribe } from './types';
 
 /**
  * idle        not trying to connect
@@ -133,8 +133,19 @@ export class DeviceController {
     return this.send({ cmd: 'set_speed', level });
   }
 
-  setLevel(level: Level): boolean {
-    return this.send({ cmd: 'set_speed', level });
+  setLevel(level: Level, dir?: Direction): boolean {
+    return this.send(dir ? { cmd: 'set_speed', level, dir } : { cmd: 'set_speed', level });
+  }
+
+  private limits: DeviceLimits | null = null;
+
+  /**
+   * Limits for the machine to store and enforce (also for the IR remote and keypad). Sent now if
+   * connected, and again on every (re)connect, so the machine always has the current plan's limits.
+   */
+  setLimits(limits: DeviceLimits): void {
+    this.limits = limits;
+    this.send({ cmd: 'set_limits', max_level: limits.maxLevel, max_min: limits.maxMin });
   }
 
   stop(): boolean {
@@ -208,6 +219,7 @@ export class DeviceController {
     this.connectedAt = Date.now();
     this.link.value = 'connected';
     c.send({ cmd: 'ping' });
+    if (this.limits) c.send({ cmd: 'set_limits', max_level: this.limits.maxLevel, max_min: this.limits.maxMin });
   }
 
   private scheduleRetry() {

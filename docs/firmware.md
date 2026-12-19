@@ -78,6 +78,11 @@ The firmware keeps the timer, so the motor stops on time even with no phone. The
 
 Turn either part off in `config.h` with `USE_LCD 0` or `USE_KEYPAD 0`; with nothing connected, the firmware simply finds no LCD and no key presses.
 
+### Backward and limits (firmware 0.8)
+
+- **Backward:** the app can run the motor backward or alternate direction (the therapist's plan). The motor always ramps to a stop and pauses 1 s before reversing. Calibrate `LEVEL_PULSE_REV_US` in `config.h` with the motor unloaded, the same way as the forward levels (start at 1400 / 1385 / 1375). Some car ESCs only reverse after a stop at neutral, which this pause gives them. For a one-way ESC set `ESC_REVERSIBLE 0`.
+- **Limits on the machine:** the app sends the plan's maximum speed and timer length; the ESP32 stores them (they survive power-off) and applies them to the IR remote and keypad too. The LCD shows `Max level 2 / Set by therapist` when a higher key is pressed, and `Enter 1 to 10` for a longer timer. The serial log shows `[limits] max level 2, keypad timer up to 10 min`.
+
 ## Quickest: one command (Windows)
 
 Close the Arduino IDE, plug in the ESP32 (motor disconnected), open PowerShell and run:
@@ -176,9 +181,10 @@ pio device monitor
 ## 3. First boot: what the serial log should say (115200 baud)
 
 ```
-MOTION-X firmware 0.7.1
+MOTION-X firmware 0.8.0
 Not a medical device. Prototype. Use under supervision.
 [esc] arming: holding 1500 us for 4000 ms
+[limits] max level 3, keypad timer up to 60 min
 [lcd] found at 0x27
 [keypad] ready: 1-3 speed, 0/D stop, A timer, B Wi-Fi, C info
 [wifi] AP "MOTION-X" at 192.168.4.1

@@ -14,7 +14,9 @@ JSON text frames over a WebSocket at `ws://192.168.4.1/ws`. The ESP32 runs its o
 
 | Message | Meaning |
 |---|---|
-| `{"cmd":"set_speed","level":N}` | Request speed level `N` (integer 0–3). `0` is the same as `stop`. The device ramps toward it. Ignored (state is re-sent) while a fault is latched. |
+| `{"cmd":"set_speed","level":N}` | Request speed level `N` (integer 0–3). `0` is the same as `stop`. The device ramps toward it. Ignored (state is re-sent) while a fault is latched. Clamped to the stored `max_level`. |
+| `{"cmd":"set_speed","level":N,"dir":"fwd"\|"rev"}` | Same, in a direction (bidirectional ESC). Without `dir` the current direction is kept. See *Reversing* below. |
+| `{"cmd":"set_limits","max_level":L,"max_min":M}` | Store limits from the therapist's plan (`L` 1–3, `M` 1–60 minutes). They survive power-off and apply to **every** control: the app, the IR remote and the keypad (whose timer may not exceed `M`). A lower `max_level` applies at once. The app sends this on connect and whenever the plan changes. |
 | `{"cmd":"stop"}` | Ramp down to stopped (fast ramp). |
 | `{"cmd":"estop"}` | Emergency stop: cut motor output **immediately** (no ramp) and latch `fault = "estop"`. |
 | `{"cmd":"reset"}` | Clear a latched fault. Only accepted when the motor is stopped. Does not restart the motor. |
@@ -41,6 +43,9 @@ Unknown or malformed messages are ignored. They do **not** count as a heartbeat.
 | `current` | number \| null | Motor current in amps from the INA219; `null` when absent. |
 | `fault` | string \| null | Latched fault code, or `null`. |
 | `source` | `"app"` \| `"ir"` \| `"keypad"` \| `"none"` | Who issued the last motion command (`"keypad"`: the 4x4 keypad on the machine). |
+| `dir` | `"fwd"` \| `"rev"` | Direction the motor turns (or last turned). Missing on older firmware: treat as `"fwd"`. |
+| `target_dir` | `"fwd"` \| `"rev"` | Requested direction; differs from `dir` while stopping and pausing before reversing. |
+| `max_level` | 1–3 | Speed limit stored on the machine (3 = no limit). Missing on older firmware: treat as 3. |
 
 Sent about once per second, and immediately after any change (level reached, command accepted, fault set or cleared).
 
@@ -71,6 +76,14 @@ The keypad on the machine follows the same rules as the IR remote below (`source
 - An app `set_speed` takes control back: `source` becomes `"app"`.
 - An IR key does not clear an `estop` latch; only `reset` from the app or a power cycle does. An IR speed key does clear a `heartbeat_timeout` (the operator is at the machine).
 - While `fault` is `esc_not_armed` (first ~3 s after power-on) speed commands are ignored; the app shows "getting ready" and disables Start.
+
+## Reversing (firmware)
+
+- The motor never changes direction while moving. On a request for the other direction it ramps down to stopped (fast ramp), stays stopped for **1 s**, then ramps up the other way.
+- `target_dir` shows the requested direction while this happens; `dir` changes only once the motor is stopped and the pause is over.
+- The IR remote and keypad keep the current direction.
+- A one-way ESC (`ESC_REVERSIBLE 0` in `config.h`) ignores `rev`.
+- The backward pulses have their own calibration (`LEVEL_PULSE_REV_US`) and a hard floor (`ESC_MIN_US_LIMIT`).
 
 ## Ramping (firmware)
 

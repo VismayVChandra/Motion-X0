@@ -5,7 +5,7 @@ import { activePlan } from '../store/activePlan';
 import { sessionStore } from '../store/sessions';
 import { SessionRunner } from './runner';
 import type { PatternId, SpeedLevel } from './patterns';
-import { prescribedChoice } from './prescription';
+import { machineLimitsFor, prescribedChoice } from './prescription';
 
 /** Id of the session just finished, for the comfort check screen. */
 export const lastSessionId = signal<string | null>(null);
@@ -36,6 +36,12 @@ export function startSessions(): void {
     untracked(() => {
       setupChoice.value = prescribedChoice(plan);
     });
+  });
+
+  // Keep the machine's stored limits in step with today's plan (sent again on every reconnect).
+  effect(() => {
+    const limits = machineLimitsFor(activePlan.value?.plan ?? null);
+    untracked(() => device.setLimits(limits));
   });
 
   // Closing or reloading mid-session still saves what was done.
