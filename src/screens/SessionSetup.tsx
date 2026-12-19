@@ -2,7 +2,7 @@ import { device } from '../device/instance';
 import { t } from '../i18n';
 import { hrefFor, navigate } from '../router';
 import { runner, setupChoice } from '../session/instance';
-import { clampChoice, sessionConfigFor, setupOptions } from '../session/prescription';
+import { clampChoice, DEFAULT_ALTERNATE_MIN, sessionConfigFor, setupOptions } from '../session/prescription';
 import { useState } from 'preact/hooks';
 import { todaysPlan } from '../store/activePlan';
 import { PainCheck } from '../ui/PainCheck';
@@ -75,7 +75,10 @@ export function SessionSetup() {
 
       {plan &&
         !opt.locked &&
-        (choice.level === plan.level && choice.minutes === plan.durationMin && choice.pattern === plan.pattern ? (
+        (choice.level === plan.level &&
+        choice.minutes === plan.durationMin &&
+        choice.pattern === plan.pattern &&
+        choice.direction === plan.direction ? (
           <div class="card-tonal">
             <Icon name="clipboard" />
             <span>
@@ -99,6 +102,7 @@ export function SessionSetup() {
                   level: plan.level,
                   minutes: plan.durationMin,
                   pattern: plan.pattern,
+                  direction: plan.direction,
                 })
               }
             >
@@ -183,6 +187,39 @@ export function SessionSetup() {
             })}
           </div>
         </fieldset>
+      )}
+
+      {opt.directions.length > 1 ? (
+        <fieldset>
+          <legend>{t('therapist.direction')}</legend>
+          <div class="seg" role="radiogroup" aria-label={t('therapist.direction')}>
+            {opt.directions.map((d) => (
+              <button
+                key={d}
+                type="button"
+                class="seg-btn"
+                role="radio"
+                aria-checked={choice.direction === d}
+                onClick={() => set({ direction: d })}
+              >
+                <span class="seg-main" style={{ fontSize: '17px' }}>
+                  {t(`therapist.dir_${d}`)}
+                </span>
+                {d === 'alternate' && (
+                  <span class="seg-sub">{t('setup.alternateEvery', { n: plan?.alternateMin ?? DEFAULT_ALTERNATE_MIN })}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          {choice.direction !== 'forward' && <p class="muted small">{t('therapist.directionDesc')}</p>}
+        </fieldset>
+      ) : (
+        opt.directions[0] !== 'forward' && (
+          <div class="card-tonal">
+            <Icon name="arrowLeftRight" />
+            <span>{t('setup.directionFixed', { dir: t(`therapist.dir_${opt.directions[0]}`) })}</span>
+          </div>
+        )
       )}
 
       <p class="muted small" style={{ textAlign: 'center' }}>

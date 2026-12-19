@@ -17,10 +17,10 @@ describe('sample data', () => {
     }
   });
 
-  it('tells a believable story: good streak, nothing done yet today, one high score', () => {
+  it('tells a believable story: good streak, nothing done yet today, one low comfort score', () => {
     expect(streaks(sessions, plan, NOW).current).toBe(3);
     expect(todayProgress(sessions, plan, NOW)).toMatchObject({ done: 0, target: 2 });
-    expect(sessions.filter((s) => (s.comfort ?? 0) >= 7)).toHaveLength(1);
+    expect(sessions.filter((s) => (s.comfort ?? 10) <= 4)).toHaveLength(1);
     const weeks = weeklyAdherence(sessions, plan, 2, NOW);
     expect(weeks[0].pct).toBeGreaterThan(50);
   });

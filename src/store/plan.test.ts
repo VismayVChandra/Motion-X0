@@ -52,3 +52,16 @@ describe('plan store', () => {
     expect(createPlanStore(storage).plan.value).toBeNull();
   });
 });
+
+describe('plan from before the comfort scale was flipped', () => {
+  it('is converted once under the new key', async () => {
+    const { createPlanStore, LEGACY_PLAN_KEY, PLAN_KEY } = await import('./plan');
+    const data: Record<string, string> = {
+      [LEGACY_PLAN_KEY]: JSON.stringify({ patientName: 'A', level: 2, durationMin: 10, sessionsPerDay: 1, note: '', comfortLimit: 6, progression: { enabled: true, comfortGate: 3 } }),
+    };
+    const storage = { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => void (data[k] = v) };
+    expect(createPlanStore(storage).plan.value).toMatchObject({ comfortLimit: 5, progression: { comfortGate: 8 } });
+    expect(JSON.parse(data[PLAN_KEY]).comfortLimit).toBe(5);
+    expect(createPlanStore(storage).plan.value?.comfortLimit).toBe(5); // not converted twice
+  });
+});

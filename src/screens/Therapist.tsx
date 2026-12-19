@@ -17,6 +17,8 @@ import {
   ALL_DAYS,
   ALTERNATE_MIN,
   DIRECTIONS,
+  COMFORT_GATE_MAX,
+  COMFORT_GATE_MIN,
   COMFORT_LIMIT_MAX,
   COMFORT_LIMIT_MIN,
   DEFAULT_PAIN_LIMIT,
@@ -40,7 +42,7 @@ import qrcode from 'qrcode-generator';
 import { meta } from '../i18n';
 import { Switch } from '../ui/controls';
 import { setTherapistPin } from '../ui/PinGate';
-import { isHighComfortScore, sessionStore, type SessionRecord } from '../store/sessions';
+import { COMFORT_ADVICE_THRESHOLD, isLowComfortScore, sessionStore, type SessionRecord } from '../store/sessions';
 import { settingsStore } from '../store/settings';
 import { ComfortLineChart, PainLineChart } from '../ui/charts';
 import { Icon } from '../ui/Icon';
@@ -129,7 +131,7 @@ function PlanForm({ plan }: { plan: Plan | null }) {
   const [sets, setSets] = useState<SetsConfig>(plan?.sets ?? DEFAULT_SETS);
   const [maxLevel, setMaxLevel] = useState<SpeedLevel>(plan?.maxLevel ?? 3);
   const [changes, setChanges] = useState<PatientChanges>(plan?.changes ?? 'free');
-  const [limit, setLimit] = useState(plan?.comfortLimit ?? 7);
+  const [limit, setLimit] = useState(plan?.comfortLimit ?? COMFORT_ADVICE_THRESHOLD);
   const [days, setDays] = useState<ExerciseDays>(plan?.days ?? [...ALL_DAYS]);
   const [prog, setProg] = useState<Progression>(plan?.progression ?? DEFAULT_PROGRESSION);
   const [painCheck, setPainCheck] = useState(plan?.painCheck ?? false);
@@ -200,7 +202,7 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     setSets(plan?.sets ?? DEFAULT_SETS);
     setMaxLevel(plan?.maxLevel ?? 3);
     setChanges(plan?.changes ?? 'free');
-    setLimit(plan?.comfortLimit ?? 7);
+    setLimit(plan?.comfortLimit ?? COMFORT_ADVICE_THRESHOLD);
     setDays(plan?.days ?? [...ALL_DAYS]);
     setProg(plan?.progression ?? DEFAULT_PROGRESSION);
     setPainCheck(plan?.painCheck ?? false);
@@ -472,7 +474,7 @@ function PlanForm({ plan }: { plan: Plan | null }) {
           value={limit}
           min={COMFORT_LIMIT_MIN}
           max={COMFORT_LIMIT_MAX}
-          unit={t('therapist.comfortLimitUnit')}
+          unit={t('therapist.comfortLimitUnitLow')}
           onChange={(v) => {
             setLimit(v);
             touch();
@@ -575,8 +577,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
             <Stepper
               labelledBy="gate-label"
               value={prog.comfortGate}
-              min={2}
-              max={6}
+              min={COMFORT_GATE_MIN}
+              max={COMFORT_GATE_MAX}
               unit={t('therapist.progGateUnit')}
               onChange={(comfortGate) => {
                 setProg({ ...prog, comfortGate });
@@ -757,7 +759,7 @@ function AdherenceCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord
   const today = todayProgress(sessions, plan);
   const since = addDays(Date.now(), -6);
   const avg = averageComfort(sessions, since);
-  const highs = sessions.filter((s) => s.startedAt >= since && isHighComfortScore(s.comfort, plan.comfortLimit)).length;
+  const highs = sessions.filter((s) => s.startedAt >= since && isLowComfortScore(s.comfort, plan.comfortLimit)).length; // low comfort to review
   const noData = week.pct === null;
   const pct = week.pct ?? 0;
   const status = noData

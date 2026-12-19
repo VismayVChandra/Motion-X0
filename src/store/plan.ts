@@ -23,12 +23,14 @@ export interface Progression {
   everyDays: 7 | 14;
   /** duration: next session length (or one more set) · level: one level faster, up to the maximum speed */
   increase: 'duration' | 'level';
-  /** Step up only if the average comfort score in the period is at or below this. */
+  /** Step up only if the average comfort score in the period is at least this (10 = very comfortable). */
   comfortGate: number;
 }
 export const PROGRESSION_EVERY: Progression['everyDays'][] = [7, 14];
 export const PROGRESSION_MIN_SESSIONS = 3;
-export const DEFAULT_PROGRESSION: Progression = { enabled: false, everyDays: 7, increase: 'duration', comfortGate: 4 };
+export const DEFAULT_PROGRESSION: Progression = { enabled: false, everyDays: 7, increase: 'duration', comfortGate: 7 };
+export const COMFORT_GATE_MIN = 5;
+export const COMFORT_GATE_MAX = 9;
 
 /** Weekdays the patient exercises, Monday first. */
 export type ExerciseDays = [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
@@ -49,7 +51,7 @@ export interface Plan {
   maxLevel: SpeedLevel;
   /** free: any duration, level up to maxLevel, any pattern · easier: only shorter or slower, same pattern · locked: as prescribed. */
   changes: PatientChanges;
-  /** Comfort scores at or above this show advice to stop and consult, and are flagged for review. */
+  /** Comfort scores at or below this show advice to stop and consult, and are flagged for review. */
   comfortLimit: number;
   /** Exercise days (Mon..Sun). Rest days are not counted as missed. */
   days: ExerciseDays;
@@ -71,13 +73,28 @@ export interface Plan {
 export type PlanInput = Pick<Plan, 'patientName' | 'level' | 'durationMin' | 'sessionsPerDay' | 'note'> &
   Partial<Pick<Plan, 'pattern' | 'sets' | 'maxLevel' | 'changes' | 'comfortLimit' | 'days' | 'progression' | 'painCheck' | 'painLimit' | 'direction' | 'alternateMin'>>;
 
-export const PLAN_KEY = 'motionx.plan.v1';
+export const PLAN_KEY = 'motionx.plan.v2';
+/** Before v2, comfort limits were on the old scale (1 = very comfortable). */
+export const LEGACY_PLAN_KEY = 'motionx.plan.v1';
+
+/** Old-scale plan fields → current scale (comfort limit and progression gate are mirrored: 11 − x). */
+export function upgradeLegacyPlan(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const r = { ...(raw as Record<string, unknown>) };
+  if (typeof r.comfortLimit === 'number') r.comfortLimit = 11 - r.comfortLimit;
+  if (r.progression && typeof r.progression === 'object') {
+    const pr = { ...(r.progression as Record<string, unknown>) };
+    if (typeof pr.comfortGate === 'number') pr.comfortGate = 11 - pr.comfortGate;
+    r.progression = pr;
+  }
+  return r;
+}
 export const PLAN_DURATIONS = [2, 5, 10, 15, 20] as const;
 export const MAX_SESSIONS_PER_DAY = 6;
 export const MAX_NAME_LENGTH = 60;
 export const MAX_PLAN_NOTE_LENGTH = 300;
-export const COMFORT_LIMIT_MIN = 4;
-export const COMFORT_LIMIT_MAX = 9;
+export const COMFORT_LIMIT_MIN = 2;
+export const COMFORT_LIMIT_MAX = 7;
 export const PAIN_LIMIT_MIN = 3;
 export const PAIN_LIMIT_MAX = 9;
 export const DEFAULT_PAIN_LIMIT = 7;
@@ -90,7 +107,7 @@ function sanitizeProgression(raw: unknown): Progression {
     enabled: r.enabled === true,
     everyDays: r.everyDays === 14 ? 14 : 7,
     increase: r.increase === 'level' ? 'level' : 'duration',
-    comfortGate: clampInt(r.comfortGate, 2, 6, DEFAULT_PROGRESSION.comfortGate),
+    comfortGate: clampInt(r.comfortGate, COMFORT_GATE_MIN, COMFORT_GATE_MAX, DEFAULT_PROGRESSION.comfortGate),
   };
 }
 
@@ -187,6 +204,13 @@ export function createPlanStore(storage: KeyValueStorage | null = safeStorage())
   try {
     const raw = storage?.getItem(PLAN_KEY);
     if (raw) initial = sanitizePlan(JSON.parse(raw));
+    else {
+      const old = storage?.getItem(LEGACY_PLAN_KEY);
+      if (old) {
+        initial = sanitizePlan(upgradeLegacyPlan(JSON.parse(old)));
+        if (initial) storage?.setItem(PLAN_KEY, JSON.stringify(initial));
+      }
+    }
   } catch {
     // corrupt → no plan
   }

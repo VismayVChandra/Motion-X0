@@ -48,7 +48,7 @@ export function applySteps(base: Plan, steps: number): Plan {
 /**
  * Work out today's dose. Every `everyDays` from `progressFrom`, the dose steps up one step if, in
  * that period, the patient did at least PROGRESSION_MIN_SESSIONS sessions with a comfort score and
- * their average comfort was at or below the therapist's gate. Otherwise it holds. Derived from the
+ * their average comfort was at least the therapist's gate (10 = very comfortable). Otherwise it holds. Derived from the
  * history each time, so it is always explainable and never changes the saved plan.
  */
 export function effectivePlan(base: Plan, sessions: SessionRecord[], now = Date.now()): EffectivePlan {
@@ -69,7 +69,7 @@ export function effectivePlan(base: Plan, sessions: SessionRecord[], now = Date.
     let result: ProgressCheck['result'];
     if (!canStep(base, steps)) result = 'at_max';
     else if (scored.length < PROGRESSION_MIN_SESSIONS) result = 'too_few';
-    else if ((avg as number) > p.comfortGate) result = 'comfort';
+    else if ((avg as number) < p.comfortGate) result = 'comfort'; // not comfortable enough yet
     else result = 'up';
     if (result === 'up') steps++;
     checks.push({ at: periodEnd, result, scored: scored.length, avgComfort });
