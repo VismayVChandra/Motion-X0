@@ -17,6 +17,23 @@ import type { KeyValueStorage } from './settings';
 export type PatientChanges = 'free' | 'easier' | 'locked';
 export const PATIENT_CHANGES: PatientChanges[] = ['free', 'easier', 'locked'];
 
+/** Automatic step-ups: every `everyDays`, if the patient did enough sessions with good comfort. */
+export interface Progression {
+  enabled: boolean;
+  everyDays: 7 | 14;
+  /** duration: next session length (or one more set) · level: one level faster, up to the maximum speed */
+  increase: 'duration' | 'level';
+  /** Step up only if the average comfort score in the period is at or below this. */
+  comfortGate: number;
+}
+export const PROGRESSION_EVERY: Progression['everyDays'][] = [7, 14];
+export const PROGRESSION_MIN_SESSIONS = 3;
+export const DEFAULT_PROGRESSION: Progression = { enabled: false, everyDays: 7, increase: 'duration', comfortGate: 4 };
+
+/** Weekdays the patient exercises, Monday first. */
+export type ExerciseDays = [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
+export const ALL_DAYS: ExerciseDays = [true, true, true, true, true, true, true];
+
 /** Exercise plan set by the therapist for the (single) patient using this device. */
 export interface Plan {
   patientName: string;
@@ -34,13 +51,21 @@ export interface Plan {
   changes: PatientChanges;
   /** Comfort scores at or above this show advice to stop and consult, and are flagged for review. */
   comfortLimit: number;
+  /** Exercise days (Mon..Sun). Rest days are not counted as missed. */
+  days: ExerciseDays;
+  progression: Progression;
+  /** Progression counts periods from here; reset when the therapist changes the dose or the progression. */
+  progressFrom: number;
+  /** Ask for a 0-10 pain score before each session; at or above painLimit the session does not start. */
+  painCheck: boolean;
+  painLimit: number;
   /** When the plan was first created; adherence counts from this day. */
   startedAt: number;
   updatedAt: number;
 }
 
 export type PlanInput = Pick<Plan, 'patientName' | 'level' | 'durationMin' | 'sessionsPerDay' | 'note'> &
-  Partial<Pick<Plan, 'pattern' | 'sets' | 'maxLevel' | 'changes' | 'comfortLimit'>>;
+  Partial<Pick<Plan, 'pattern' | 'sets' | 'maxLevel' | 'changes' | 'comfortLimit' | 'days' | 'progression' | 'painCheck' | 'painLimit'>>;
 
 export const PLAN_KEY = 'motionx.plan.v1';
 export const PLAN_DURATIONS = [2, 5, 10, 15, 20] as const;
@@ -49,6 +74,28 @@ export const MAX_NAME_LENGTH = 60;
 export const MAX_PLAN_NOTE_LENGTH = 300;
 export const COMFORT_LIMIT_MIN = 4;
 export const COMFORT_LIMIT_MAX = 9;
+export const PAIN_LIMIT_MIN = 3;
+export const PAIN_LIMIT_MAX = 9;
+export const DEFAULT_PAIN_LIMIT = 7;
+
+function sanitizeProgression(raw: unknown): Progression {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    enabled: r.enabled === true,
+    everyDays: r.everyDays === 14 ? 14 : 7,
+    increase: r.increase === 'level' ? 'level' : 'duration',
+    comfortGate: clampInt(r.comfortGate, 2, 6, DEFAULT_PROGRESSION.comfortGate),
+  };
+}
+
+function sanitizeDays(raw: unknown): ExerciseDays {
+  if (!Array.isArray(raw) || raw.length !== 7) return [...ALL_DAYS];
+  const days = raw.map((d) => d !== false) as ExerciseDays;
+  return days.some(Boolean) ? days : [...ALL_DAYS]; // at least one exercise day
+}
+
+/** Is the day containing `ts` an exercise day? (local time; Monday = index 0) */
+export const isExerciseDay = (plan: Plan, ts: number) => plan.days[(new Date(ts).getDay() + 6) % 7];
 
 const clampInt = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
@@ -84,6 +131,7 @@ export function sanitizePlan(raw: unknown): Plan | null {
         ? (r.durationMin as number)
         : 10;
   const now = Date.now();
+  const startedAt = typeof r.startedAt === 'number' && r.startedAt > 0 ? r.startedAt : now;
   return {
     patientName,
     level,
@@ -95,10 +143,19 @@ export function sanitizePlan(raw: unknown): Plan | null {
     maxLevel,
     changes: PATIENT_CHANGES.includes(r.changes as PatientChanges) ? (r.changes as PatientChanges) : 'free',
     comfortLimit: clampInt(r.comfortLimit, COMFORT_LIMIT_MIN, COMFORT_LIMIT_MAX, COMFORT_ADVICE_THRESHOLD),
-    startedAt: typeof r.startedAt === 'number' && r.startedAt > 0 ? r.startedAt : now,
+    days: sanitizeDays(r.days),
+    progression: sanitizeProgression(r.progression),
+    painCheck: r.painCheck === true,
+    painLimit: clampInt(r.painLimit, PAIN_LIMIT_MIN, PAIN_LIMIT_MAX, DEFAULT_PAIN_LIMIT),
+    startedAt,
     updatedAt: typeof r.updatedAt === 'number' && r.updatedAt > 0 ? r.updatedAt : now,
+    progressFrom: typeof r.progressFrom === 'number' && r.progressFrom > 0 ? r.progressFrom : startedAt,
   };
 }
+
+/** Changing any of these restarts the progression count (the therapist set a new starting dose). */
+const doseKey = (p: Pick<Plan, 'level' | 'durationMin' | 'pattern' | 'sets' | 'progression' | 'maxLevel'>) =>
+  JSON.stringify([p.level, p.durationMin, p.pattern, p.sets, p.progression, p.maxLevel]);
 
 export interface PlanStore {
   readonly plan: Signal<Plan | null>;
@@ -138,8 +195,10 @@ export function createPlanStore(storage: KeyValueStorage | null = safeStorage())
     plan,
     save(input) {
       const now = Date.now();
-      const next = sanitizePlan({ ...input, startedAt: plan.value?.startedAt ?? now, updatedAt: now });
-      if (!next) return false;
+      const prev = plan.value;
+      const draft = sanitizePlan({ ...input, startedAt: prev?.startedAt ?? now, updatedAt: now });
+      if (!draft) return false;
+      const next = { ...draft, progressFrom: prev && doseKey(prev) === doseKey(draft) ? prev.progressFrom : now };
       plan.value = next;
       persist();
       return true;

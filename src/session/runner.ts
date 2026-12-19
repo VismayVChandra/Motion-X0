@@ -14,6 +14,8 @@ export interface SessionConfig {
   pattern: PatternId;
   /** Only for the 'sets' pattern. */
   sets?: SetsConfig;
+  /** Pain score 0-10 asked before the session (when the plan asks for it). */
+  prePain?: number | null;
 }
 
 export interface SessionResult {
@@ -26,6 +28,8 @@ export interface SessionResult {
   cycles: number;
   endReason: EndReason;
   mode: 'demo' | 'device';
+  /** Pain score 0-10 before the session, or null if not asked. */
+  prePain: number | null;
 }
 
 /** What the runner needs from the device controller (lets tests pass a fake). */
@@ -226,6 +230,7 @@ export class SessionRunner {
       cycles: Math.round(this.cycles.peek()),
       endReason: reason,
       mode: this.device.kind.peek() === 'real' ? 'device' : 'demo',
+      prePain: typeof cfg.prePain === 'number' ? cfg.prePain : null,
     };
     this.result.value = result;
     this.pauseReason.value = null;

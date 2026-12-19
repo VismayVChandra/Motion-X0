@@ -48,6 +48,7 @@ export function sanitizeRecord(raw: unknown): SessionRecord | null {
     mode: r.mode === 'device' ? 'device' : 'demo',
     comfort,
     note: typeof r.note === 'string' ? r.note.slice(0, MAX_NOTE_LENGTH) : '',
+    prePain: typeof r.prePain === 'number' && Number.isInteger(r.prePain) && r.prePain >= 0 && r.prePain <= 10 ? r.prePain : null,
   };
 }
 

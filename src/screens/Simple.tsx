@@ -3,7 +3,9 @@ import { t } from '../i18n';
 import { route } from '../router';
 import { runner, setupChoice } from '../session/instance';
 import { clampChoice, sessionConfigFor } from '../session/prescription';
-import { planStore } from '../store/plan';
+import { useState } from 'preact/hooks';
+import { todaysPlan } from '../store/activePlan';
+import { PainCheck } from '../ui/PainCheck';
 import { settingsStore } from '../store/settings';
 import { Icon } from '../ui/Icon';
 import { mmss } from '../ui/format';
@@ -45,7 +47,13 @@ function SimpleControl() {
   const st = device.state.value;
   const status = runner.status.value;
   const inProgress = status === 'running' || status === 'paused';
-  const choice = clampChoice(setupChoice.value, planStore.plan.value);
+  const plan = todaysPlan();
+  const choice = clampChoice(setupChoice.value, plan);
+  const [askingPain, setAskingPain] = useState(false);
+  const go = (prePain: number | null) => {
+    setAskingPain(false);
+    runner.start({ ...sessionConfigFor(choice, plan), prePain });
+  };
   const showStop = inProgress || device.active.value;
 
   if (link !== 'connected' || !st) {
@@ -82,6 +90,14 @@ function SimpleControl() {
     );
   }
 
+  if (askingPain && plan && !inProgress) {
+    return (
+      <section class="simple" aria-label={t('simple.title')}>
+        <PainCheck limit={plan.painLimit} onStart={go} onCancel={() => setAskingPain(false)} />
+      </section>
+    );
+  }
+
   return (
     <section class="simple" aria-label={t('simple.title')}>
       {inProgress ? (
@@ -91,7 +107,7 @@ function SimpleControl() {
         </>
       ) : (
         <div class="simple-timer" role="timer">
-          <div class="t">{mmss(sessionConfigFor(choice, planStore.plan.value).durationSec * 1000)}</div>
+          <div class="t">{mmss(sessionConfigFor(choice, plan).durationSec * 1000)}</div>
           <div class="s">{t('simple.ready', { level: choice.level, name: levelName(choice.level) })}</div>
         </div>
       )}
@@ -110,7 +126,7 @@ function SimpleControl() {
         <button
           type="button"
           class="huge go"
-          onClick={() => runner.start(sessionConfigFor(choice, planStore.plan.peek()))}
+          onClick={() => (plan?.painCheck ? setAskingPain(true) : go(null))}
         >
           <Icon name="play" />
           {t('simple.start')}

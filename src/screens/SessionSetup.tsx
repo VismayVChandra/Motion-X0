@@ -3,7 +3,9 @@ import { t } from '../i18n';
 import { hrefFor, navigate } from '../router';
 import { runner, setupChoice } from '../session/instance';
 import { clampChoice, sessionConfigFor, setupOptions } from '../session/prescription';
-import { planStore } from '../store/plan';
+import { useState } from 'preact/hooks';
+import { todaysPlan } from '../store/activePlan';
+import { PainCheck } from '../ui/PainCheck';
 import { duration } from '../ui/format';
 import { Icon } from '../ui/Icon';
 import { levelName, PatternIcon, patternDesc, patternLabel } from '../ui/session-bits';
@@ -12,7 +14,8 @@ import { NotReadyNotice } from './DeviceScreen';
 export const DURATION_OPTIONS = [2, 5, 10, 15, 20] as const;
 
 export function SessionSetup() {
-  const plan = planStore.plan.value;
+  const plan = todaysPlan();
+  const [askingPain, setAskingPain] = useState(false);
   const opt = setupOptions(plan);
   const choice = clampChoice(setupChoice.value, plan);
   const set = (patch: Partial<typeof choice>) => (setupChoice.value = clampChoice({ ...choice, ...patch }, plan));
@@ -37,9 +40,22 @@ export function SessionSetup() {
   }
 
   const start = () => {
-    const ok = runner.start(config);
+    if (plan?.painCheck) setAskingPain(true);
+    else go(null);
+  };
+  const go = (prePain: number | null) => {
+    setAskingPain(false);
+    const ok = runner.start({ ...config, prePain });
     if (ok) navigate('live');
   };
+
+  if (askingPain && plan) {
+    return (
+      <section class="screen" aria-label={t('setup.title')}>
+        <PainCheck limit={plan.painLimit} onStart={go} onCancel={() => setAskingPain(false)} />
+      </section>
+    );
+  }
   const planText = plan ? t('setup.planIs', { level: plan.level, min: plan.durationMin }) : '';
 
   return (

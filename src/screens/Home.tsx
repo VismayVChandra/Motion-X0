@@ -4,7 +4,8 @@ import { streaks, todayProgress } from '../progress/stats';
 import { hrefFor, navigate } from '../router';
 import { runner, setupChoice } from '../session/instance';
 import { prescribedChoice } from '../session/prescription';
-import { planStore, type Plan } from '../store/plan';
+import { isExerciseDay, planStore, type Plan } from '../store/plan';
+import { todaysPlan } from '../store/activePlan';
 import { sessionStore, type SessionRecord } from '../store/sessions';
 import { settingsStore } from '../store/settings';
 import { storageOk } from '../store/storageCheck';
@@ -67,7 +68,7 @@ export function Home() {
       {inProgress ? (
         <InProgressCard />
       ) : plan ? (
-        <PlanCard plan={plan} sessions={sessions} />
+        <PlanCard plan={plan} dose={todaysPlan() ?? plan} sessions={sessions} />
       ) : (
         <section class="card" style={{ gap: '14px' }} aria-label={t('home.exercise')}>
           <p class="eyebrow">{t('home.exercise')}</p>
@@ -159,10 +160,12 @@ function InProgressCard() {
   );
 }
 
-function PlanCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord[] }) {
+/** `plan`: the therapist's plan (for counting) · `dose`: today's prescription after step-ups. */
+function PlanCard({ plan, dose, sessions }: { plan: Plan; dose: Plan; sessions: SessionRecord[] }) {
   const p = todayProgress(sessions, plan);
+  const restDay = !isExerciseDay(plan, Date.now());
   const { current } = streaks(sessions, plan);
-  const segs = Array.from({ length: plan.sessionsPerDay }, (_, i) => i < p.done);
+  const segs = restDay ? [] : Array.from({ length: plan.sessionsPerDay }, (_, i) => i < p.done);
 
   return (
     <section class="card" style={{ gap: '14px' }} aria-labelledby="plan-eyebrow">
@@ -178,7 +181,7 @@ function PlanCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord[] })
         )}
       </div>
       <p class="plan-big">
-        {p.complete ? t('home.allDone') : tn('home.doneOf', p.target, { done: Math.min(p.done, p.target) })}
+        {restDay ? t('home.restDay') : p.complete ? t('home.allDone') : tn('home.doneOf', p.target, { done: Math.min(p.done, p.target) })}
       </p>
       <div class="progress-segs" aria-hidden="true">
         {segs.map((done, i) => (
@@ -199,11 +202,11 @@ function PlanCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord[] })
       <div class="plan-meta">
         <span>
           <Icon name="gauge" />
-          {t('level.label', { n: plan.level })} · {levelName(plan.level)}
+          {t('level.label', { n: dose.level })} · {levelName(dose.level)}
         </span>
         <span>
           <Icon name="timer" />
-          {t('home.minEach', { n: plan.durationMin })}
+          {t('home.minEach', { n: dose.durationMin })}
         </span>
       </div>
       {plan.note && (
@@ -220,13 +223,13 @@ function PlanCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord[] })
             <Icon name="circleCheck" />
             <span>{t('home.completeMsg')}</span>
           </div>
-          <button type="button" class="btn btn-secondary btn-lg btn-block" onClick={() => startFromPlan(plan)}>
+          <button type="button" class="btn btn-secondary btn-lg btn-block" onClick={() => startFromPlan(dose)}>
             <Icon name="play" />
             {t('home.extra')}
           </button>
         </>
       ) : (
-        <button type="button" class="btn btn-primary btn-xl btn-block" onClick={() => startFromPlan(plan)}>
+        <button type="button" class="btn btn-primary btn-xl btn-block" onClick={() => startFromPlan(dose)}>
           <Icon name="play" />
           {t('home.startNext')}
         </button>

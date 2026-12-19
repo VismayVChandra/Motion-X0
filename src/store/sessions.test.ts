@@ -18,6 +18,7 @@ const result = (over: Partial<SessionResult> = {}): SessionResult => ({
   cycles: 240,
   endReason: 'completed',
   mode: 'demo',
+  prePain: null,
   ...over,
 });
 
