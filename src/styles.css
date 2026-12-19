@@ -2618,3 +2618,25 @@ details summary {
   font-size: 15px;
 }
 
+/* Prescription QR code: dark modules on white in every theme, so phones can scan it. */
+.qr-box {
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px;
+  max-width: 280px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.qr-box svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.share-link {
+  font-size: 13px;
+  min-height: 72px;
+  word-break: break-all;
+}
+

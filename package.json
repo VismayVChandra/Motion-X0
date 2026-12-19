@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
-    "preact": "^11.2.0"
+    "preact": "^11.2.0",
+    "qrcode-generator": "^1.5.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

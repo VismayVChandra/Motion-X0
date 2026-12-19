@@ -35,6 +35,8 @@ import {
   type Progression,
 } from '../store/plan';
 import { activePlan } from '../store/activePlan';
+import { planShareUrl } from '../store/planShare';
+import qrcode from 'qrcode-generator';
 import { meta } from '../i18n';
 import { Switch } from '../ui/controls';
 import { isHighComfortScore, sessionStore, type SessionRecord } from '../store/sessions';
@@ -87,6 +89,7 @@ export function TherapistDashboard() {
         <div class="desk-col">
           {plan && <AdherenceCard plan={plan} sessions={sessions} />}
           {plan?.progression.enabled && <ProgressionCard />}
+          {plan && <ShareCard plan={plan} />}
           <ComfortCard sessions={sessions} />
           <LatestSessions sessions={sessions} />
           <button type="button" class="btn btn-secondary btn-block" onClick={() => settingsStore.update({ role: 'patient' })}>
@@ -789,6 +792,61 @@ function AdherenceCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord
           <span>{t('therapist.highScores', { n: plan.comfortLimit })}</span>
         </div>
       </div>
+    </section>
+  );
+}
+
+/** Prescription link + QR code for the patient's phone (opens the app on the machine). */
+function ShareCard({ plan }: { plan: Plan }) {
+  const [open, setOpen] = useState(false);
+  const url = planShareUrl(plan, settingsStore.settings.value.deviceUrl);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  let svg = '';
+  if (open) {
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  }
+  return (
+    <section class="card" aria-labelledby="share-title">
+      <h2 id="share-title">{t('share.title')}</h2>
+      <p class="muted small" style={{ margin: 0 }}>
+        {t('share.lead')}
+      </p>
+      {open ? (
+        <>
+          {/* The SVG is generated locally from the link; no user HTML is inserted. */}
+          <div class="qr-box" role="img" aria-label={t('share.qrAria')} dangerouslySetInnerHTML={{ __html: svg }} />
+          <ol class="plain-list">
+            <li>{t('share.step1')}</li>
+            <li>{t('share.step2')}</li>
+            <li>{t('share.step3')}</li>
+          </ol>
+          <label class="muted small" for="share-link">
+            {t('share.linkLabel')}
+          </label>
+          <textarea id="share-link" class="input share-link" readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+          {canShare && (
+            <button
+              type="button"
+              class="btn btn-secondary btn-block"
+              onClick={() => void navigator.share({ title: t('share.title'), text: t('share.shareText', { name: plan.patientName }), url }).catch(() => {})}
+            >
+              <Icon name="link" />
+              {t('share.send')}
+            </button>
+          )}
+          <button type="button" class="btn btn-ghost btn-block" onClick={() => setOpen(false)}>
+            {t('share.hide')}
+          </button>
+        </>
+      ) : (
+        <button type="button" class="btn btn-tonal btn-block" onClick={() => setOpen(true)}>
+          <Icon name="clipboard" />
+          {t('share.show')}
+        </button>
+      )}
     </section>
   );
 }
