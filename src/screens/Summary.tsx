@@ -113,7 +113,7 @@ export function Summary() {
                 <dt>{t('summary.avgComfort')}</dt>
                 <dd>
                   {sum.avgComfort ?? '–'}
-                  {sum.highComfort > 0 && ` · ${t('summary.atOrAbove', { n: sum.highComfort, level: comfortLimit() })}`}
+                  {sum.lowComfort > 0 && ` · ${t('summary.atOrBelow', { n: sum.lowComfort, level: comfortLimit() })}`}
                 </dd>
               </div>
               {sum.avgPain !== null && (

@@ -2,11 +2,11 @@ import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { device, now } from '../device/instance';
 import { NOMINAL_RPM } from '../device/protocol';
-import type { DeviceState, Level } from '../device/types';
+import type { DeviceState, Direction, Level } from '../device/types';
 import { t } from '../i18n';
 import { settingsStore } from '../store/settings';
 import { planStore } from '../store/plan';
-import { maxLevelFor } from '../session/prescription';
+import { manualDirections, maxLevelFor } from '../session/prescription';
 import { Icon } from '../ui/Icon';
 import { OpenDeviceApp } from '../ui/OpenDeviceApp';
 import { Switch } from '../ui/controls';
@@ -16,6 +16,8 @@ import { isNotReadyFault } from '../session/runner';
 const SPEEDS: (1 | 2 | 3)[] = [1, 2, 3];
 /** Level picked while stopped; kept across reconnects and screen changes. */
 const chosenLevel = signal<1 | 2 | 3>(1);
+/** Direction picked for manual control; kept across screen changes. */
+const chosenDir = signal<Direction>('fwd');
 
 /** Device tab: picks Connect, Connection lost, or Control based on the link state. */
 export function DeviceScreen() {
@@ -147,10 +149,17 @@ function ControlView({ state }: { state: DeviceState }) {
   const ramping = active && state.level !== state.targetLevel;
   const demo = device.kind.value === 'sim';
   const maxLevel = maxLevelFor(planStore.plan.value);
+  const dirs = manualDirections(planStore.plan.value);
+  const dir: Direction = dirs.includes(chosenDir.value) ? chosenDir.value : dirs[0];
+  const reversing = active && state.targetDir !== state.dir;
 
   const pickLevel = (l: 1 | 2 | 3) => {
     chosenLevel.value = l;
-    if (active) device.setLevel(l);
+    if (active) device.setLevel(l, dir);
+  };
+  const pickDir = (d: Direction) => {
+    chosenDir.value = d;
+    if (active && state.targetLevel > 0) device.setLevel(state.targetLevel, d); // the machine stops, pauses, then reverses
   };
 
   return (
@@ -179,7 +188,7 @@ function ControlView({ state }: { state: DeviceState }) {
           class="btn btn-primary btn-lg"
           aria-disabled={active || estop || notReady}
           disabled={estop || notReady}
-          onClick={() => !active && device.start(chosen)}
+          onClick={() => !active && device.setLevel(chosen, dir)}
         >
           <Icon name={active ? 'check' : 'play'} />
           {active ? t('device.running') : t('device.start')}
@@ -218,6 +227,32 @@ function ControlView({ state }: { state: DeviceState }) {
         {ramping && <RampRow state={state} />}
         {!active && !estop && !notReady && <p class="muted small">{t('device.pickHint')}</p>}
       </section>
+
+      {dirs.length > 1 && (
+        <section class="card" aria-labelledby="dir-title">
+          <h2 id="dir-title">{t('therapist.direction')}</h2>
+          <div class="seg" role="radiogroup" aria-label={t('therapist.direction')} style={{ paddingTop: '8px' }}>
+            {(['fwd', 'rev'] as Direction[]).map((d) => (
+              <button
+                key={d}
+                type="button"
+                class="seg-btn"
+                role="radio"
+                aria-checked={(active ? state.targetDir : dir) === d}
+                disabled={estop || notReady}
+                onClick={() => pickDir(d)}
+              >
+                <span class="seg-main" style={{ fontSize: '17px' }}>
+                  {d === 'fwd' ? t('therapist.dir_forward') : t('therapist.dir_backward')}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p class="muted small" style={{ marginTop: '10px' }} role="status">
+            {reversing ? t('device.reversing') : t('therapist.directionDesc')}
+          </p>
+        </section>
+      )}
 
       <section class="stack" style={{ gap: '10px' }} aria-labelledby="live-title">
         <div class="row-between">

@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import type { Phase, PatternId } from '../session/patterns';
 import type { EndReason } from '../session/runner';
 import { comfortLimit } from '../store/plan';
-import { isHighComfortScore } from '../store/sessions';
+import { isLowComfortScore } from '../store/sessions';
 import { Icon } from './Icon';
 
 const PATTERN_PATHS: Record<PatternId, string> = {
@@ -48,14 +48,14 @@ export function ComfortChip({ score }: { score: number | null }) {
         –
       </span>
     );
-  if (isHighComfortScore(score, comfortLimit()))
+  if (isLowComfortScore(score, comfortLimit()))
     return (
       <span class="score hi">
         <Icon name="triangleAlert" />
-        {score} · {t('comfort.high')}
+        {score} · {t('comfort.low')}
       </span>
     );
-  if (score >= 4)
+  if (score <= 7)
     return (
       <span class="score mid">
         <Icon name="minus" />

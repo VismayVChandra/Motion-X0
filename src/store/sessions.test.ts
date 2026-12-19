@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionResult } from '../session/runner';
-import { createSessionStore, isHighComfortScore, sanitizeRecord, SESSIONS_KEY } from './sessions';
+import { createSessionStore, isLowComfortScore, LEGACY_SESSIONS_KEY, sanitizeRecord, SESSIONS_KEY } from './sessions';
 import type { KeyValueStorage } from './settings';
 
 function memoryStorage(initial: Record<string, string> = {}): KeyValueStorage {
@@ -87,10 +87,28 @@ describe('sanitizeRecord', () => {
 });
 
 describe('isHighComfortScore', () => {
-  it('flags 7 and above', () => {
-    expect(isHighComfortScore(6)).toBe(false);
-    expect(isHighComfortScore(7)).toBe(true);
-    expect(isHighComfortScore(10)).toBe(true);
-    expect(isHighComfortScore(null)).toBe(false);
+  it('flags 4 and below (10 = very comfortable)', () => {
+    expect(isLowComfortScore(5)).toBe(false);
+    expect(isLowComfortScore(4)).toBe(true);
+    expect(isLowComfortScore(1)).toBe(true);
+    expect(isLowComfortScore(10)).toBe(false);
+    expect(isLowComfortScore(null)).toBe(false);
+    expect(isLowComfortScore(5, 5)).toBe(true); // the plan's own limit
+  });
+});
+
+describe('comfort scale migration (1 = best → 10 = best)', () => {
+  it('converts sessions saved before the flip, once, under the new key', () => {
+    const data: Record<string, string> = {
+      [LEGACY_SESSIONS_KEY]: JSON.stringify([
+        { id: 'a', startedAt: 1, endedAt: 2, plannedSec: 60, activeSec: 60, level: 1, pattern: 'constant', cycles: 1, endReason: 'completed', mode: 'demo', comfort: 2, note: '' },
+        { id: 'b', startedAt: 3, endedAt: 4, plannedSec: 60, activeSec: 60, level: 1, pattern: 'constant', cycles: 1, endReason: 'completed', mode: 'demo', comfort: null, note: '' },
+      ]),
+    };
+    const storage = { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => void (data[k] = v) };
+    const store = createSessionStore(storage);
+    expect(store.sessions.value.map((s) => s.comfort)).toEqual([9, null]); // old 2 (comfortable) → 9
+    expect(JSON.parse(data[SESSIONS_KEY]).map((s: { comfort: number | null }) => s.comfort)).toEqual([9, null]);
+    expect(createSessionStore(storage).sessions.value[0].comfort).toBe(9); // not converted twice
   });
 });

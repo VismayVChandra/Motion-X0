@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { hrefFor, navigate } from '../router';
 import { lastSessionId, runner } from '../session/instance';
 import { comfortLimit } from '../store/plan';
-import { isHighComfortScore, sessionStore } from '../store/sessions';
+import { isLowComfortScore, sessionStore } from '../store/sessions';
 import { Icon } from '../ui/Icon';
 import { duration } from '../ui/format';
 import { endReasonText } from '../ui/session-bits';
@@ -25,7 +25,7 @@ export function SessionDone() {
     );
   }
 
-  const high = isHighComfortScore(score, comfortLimit());
+  const high = isLowComfortScore(score, comfortLimit()); // low comfort: advise to stop and consult
   const save = () => sessionStore.update(rec.id, { comfort: score, note: note.trim() });
   const finish = (doSave: boolean) => {
     if (doSave) save();
@@ -57,7 +57,7 @@ export function SessionDone() {
       <div class="comfort-grid" role="radiogroup" aria-label={t('done.scoreLabel')} aria-describedby="comfort-help">
         {Array.from({ length: 10 }, (_, i) => {
           const n = i + 1;
-          const hue = Math.round(145 - (i * 145) / 9);
+          const hue = Math.round((i * 145) / 9); // 1 red … 10 green (10 = very comfortable)
           const sel = n === score;
           return (
             <button
@@ -82,12 +82,12 @@ export function SessionDone() {
       </div>
       <div class="scale-labels" aria-hidden="true">
         <span>
-          <Icon name="smile" />
-          {t('done.veryComfortable')}
+          <Icon name="frown" />
+          {t('done.veryUncomfortable')}
         </span>
         <span>
-          {t('done.veryUncomfortable')}
-          <Icon name="frown" />
+          {t('done.veryComfortable')}
+          <Icon name="smile" />
         </span>
       </div>
 

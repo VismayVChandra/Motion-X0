@@ -77,9 +77,9 @@ export function BarChart({
 
 const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(v < 10 ? 1 : 0));
 
-/** Comfort score trend (1–10, lower is more comfortable) with the advisory threshold. */
+/** Comfort score trend (1–10, higher is more comfortable) with the advisory threshold. */
 export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
-  return <ScoreLineChart points={points} min={1} limit={comfortLimit()} kind="comfort" />;
+  return <ScoreLineChart points={points} min={1} limit={comfortLimit()} kind="comfort" />; // low scores are flagged
 }
 
 /** Pain before sessions (0–10, lower is better) with the plan's pain limit. */
@@ -96,10 +96,12 @@ function ScoreLineChart({ points, min, limit, kind }: { points: ComfortPoint[]; 
   const x = (i: number) => (points.length === 1 ? (left + right) / 2 : left + 4 + (i * (right - left - 8)) / (points.length - 1));
   const y = (v: number) => 12 + ((10 - v) / (10 - min)) * 108;
   const pts = points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-  const high = points.filter((p) => p.value >= limit).length;
+  // Comfort: scores at or below the limit are flagged (10 = very comfortable). Pain: at or above.
+  const flagged = (v: number) => (kind === 'comfort' ? v <= limit : v >= limit);
+  const high = points.filter((p) => flagged(p.value)).length;
   const summary =
     t(kind === 'pain' ? 'chart.painSummary' : 'chart.comfortSummary', { n: points.length, list: points.map((p) => p.value).join(', ') }) +
-    (high ? ' ' + t('chart.comfortHigh', { n: high, level: limit }) : '');
+    (high ? ' ' + t(kind === 'comfort' ? 'chart.comfortLow' : 'chart.painHigh', { n: high, level: limit }) : '');
   const ticks = min === 0 ? [0, 3, 6, 10] : [1, 4, 7, 10];
 
   return (
@@ -121,7 +123,7 @@ function ScoreLineChart({ points, min, limit, kind }: { points: ComfortPoint[]; 
           </>
         )}
         {points.map((p, i) =>
-          p.value >= limit ? (
+          flagged(p.value) ? (
             <g key={i}>
               <circle class="pt-hi" cx={x(i)} cy={y(p.value)} r="7" />
               <text class="pt-label" x={x(i) - 4} y={y(p.value) - 12}>
@@ -150,7 +152,7 @@ function ScoreLineChart({ points, min, limit, kind }: { points: ComfortPoint[]; 
         </span>
         <span>
           <i class="lg-dot" />
-          {t('chart.atOrAbove', { level: limit })}
+          {kind === 'comfort' ? t('chart.atOrBelow', { level: limit }) : t('chart.atOrAbove', { level: limit })}
         </span>
       </div>
     </>

@@ -5,18 +5,24 @@ import type { KeyValueStorage } from './settings';
 
 export interface SessionRecord extends SessionResult {
   id: string;
-  /** Post-session comfort score: 1 = very comfortable … 10 = very uncomfortable. Null if skipped. */
+  /** Post-session comfort score: 1 = very uncomfortable … 10 = very comfortable. Null if skipped. */
   comfort: number | null;
   note: string;
 }
 
-export const SESSIONS_KEY = 'motionx.sessions.v1';
-/** Scores at or above this show advice to stop and consult a therapist. */
-export const COMFORT_ADVICE_THRESHOLD = 7;
+export const SESSIONS_KEY = 'motionx.sessions.v2';
+/** Before v2 the comfort scale was the other way round (1 = very comfortable). */
+export const LEGACY_SESSIONS_KEY = 'motionx.sessions.v1';
+/** Scores at or below this show advice to stop and consult a therapist (10 = very comfortable). */
+export const COMFORT_ADVICE_THRESHOLD = 4;
+
+/** Convert a score from the old scale (1 = best) to the current one (10 = best), and back. */
+export const flipComfort = (c: number) => 11 - c;
 export const MAX_NOTE_LENGTH = 500;
 
-export const isHighComfortScore = (score: number | null | undefined, limit = COMFORT_ADVICE_THRESHOLD) =>
-  typeof score === 'number' && score >= limit;
+/** A low comfort score (at or below the limit): advise to stop and consult, flag for the therapist. */
+export const isLowComfortScore = (score: number | null | undefined, limit = COMFORT_ADVICE_THRESHOLD) =>
+  typeof score === 'number' && score <= limit;
 
 const END_REASONS: EndReason[] = ['completed', 'ended_early', 'estop'];
 const num = (v: unknown, min = 0) => (typeof v === 'number' && Number.isFinite(v) && v >= min ? v : null);
@@ -82,10 +88,16 @@ const newId = (t: number) => `${t.toString(36)}-${(counter++).toString(36)}-${Ma
 export function createSessionStore(storage: KeyValueStorage | null = safeStorage()): SessionStore {
   let initial: SessionRecord[] = [];
   try {
-    const raw = storage?.getItem(SESSIONS_KEY);
+    let raw = storage?.getItem(SESSIONS_KEY);
+    let legacy = false;
+    if (!raw) {
+      raw = storage?.getItem(LEGACY_SESSIONS_KEY) ?? null; // saved before the comfort scale was flipped
+      legacy = !!raw;
+    }
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (Array.isArray(parsed)) {
       initial = parsed.map(sanitizeRecord).filter((r): r is SessionRecord => r !== null);
+      if (legacy) initial = initial.map((r) => (r.comfort === null ? r : { ...r, comfort: flipComfort(r.comfort) }));
     }
   } catch {
     // corrupt data → start empty rather than crash
@@ -100,6 +112,12 @@ export function createSessionStore(storage: KeyValueStorage | null = safeStorage
       // storage full or blocked: keep the data in memory for this visit
     }
   };
+  // Save converted legacy sessions under the new key right away (the old key is left as it was).
+  try {
+    if (!storage?.getItem(SESSIONS_KEY) && initial.length) persist();
+  } catch {
+    // ignore
+  }
 
   return {
     sessions,

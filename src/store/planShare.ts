@@ -1,11 +1,11 @@
 import { deviceAppUrl, isServedByDevice } from '../device/url';
-import { sanitizePlan, type Plan, type PlanInput } from './plan';
+import { sanitizePlan, upgradeLegacyPlan, type Plan, type PlanInput } from './plan';
 
 /**
  * Version of the share format, so later apps can still read today's links.
  * v2: values only, in SHARED_KEYS order (half the size of v1, so the QR code is easier to scan).
  */
-const SHARE_VERSION = 2;
+const SHARE_VERSION = 3; // v3: comfort scale with 10 = very comfortable (v1/v2 links are converted)
 
 /** The fields a shared prescription carries (dates are set by the receiving app). */
 const SHARED_KEYS = [
@@ -59,8 +59,8 @@ export function encodePlanShare(plan: Plan): string {
 
 /** v2 array → the object sanitizePlan reads. */
 function unpack(arr: unknown[]): Record<string, unknown> | null {
-  if (arr[0] !== SHARE_VERSION || arr.length !== SHARED_KEYS.length + 1) return null;
-  const o: Record<string, unknown> = { v: SHARE_VERSION };
+  if ((arr[0] !== SHARE_VERSION && arr[0] !== 2) || arr.length !== SHARED_KEYS.length + 1) return null;
+  const o: Record<string, unknown> = { v: arr[0] };
   SHARED_KEYS.forEach((k, i) => (o[k] = arr[i + 1]));
   const sets = o.sets as unknown[];
   if (Array.isArray(sets)) o.sets = { count: sets[0], workSec: sets[1], restSec: sets[2] };
@@ -86,6 +86,8 @@ export function decodePlanShare(payload: string): PlanInput | null {
   if (Array.isArray(raw)) fields = unpack(raw);
   else if (raw && typeof raw === 'object' && (raw as { v?: unknown }).v === 1) fields = raw; // v1 links
   if (!fields) return null;
+  // Links made before the comfort scale was flipped carry old-scale limits.
+  if ((fields as { v?: unknown }).v !== SHARE_VERSION) fields = upgradeLegacyPlan(fields);
   const plan = sanitizePlan(fields); // validates every field, like a stored plan
   if (!plan) return null;
   const input: Record<string, unknown> = {};

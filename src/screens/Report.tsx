@@ -2,7 +2,7 @@ import { t, tn } from '../i18n';
 import { comfortTrend, dailyMinutes, startOfDay, streaks, todayProgress, weeklyAdherence } from '../progress/stats';
 import { hrefFor, routeParam } from '../router';
 import { planStore, comfortLimit } from '../store/plan';
-import { isHighComfortScore, sessionStore } from '../store/sessions';
+import { isLowComfortScore, sessionStore } from '../store/sessions';
 import { BarChart, ComfortLineChart } from '../ui/charts';
 import { Icon } from '../ui/Icon';
 import { duration, fullDate, time, weekdayNarrow } from '../ui/format';
@@ -109,7 +109,7 @@ export function Report() {
               <ComfortChip score={rec.comfort} />
               <span class="muted small">{t('report.comfortScale')}</span>
             </div>
-            {isHighComfortScore(rec.comfort, comfortLimit()) && (
+            {isLowComfortScore(rec.comfort, comfortLimit()) && (
               <p class="report-advice">
                 <Icon name="triangleAlert" />
                 {t('done.advice')}

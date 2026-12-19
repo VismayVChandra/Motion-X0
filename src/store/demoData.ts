@@ -49,7 +49,7 @@ export function makeSampleData(now = Date.now(), patientName = 'Asha Verma'): { 
       endReason: mins >= 10 ? 'completed' : 'ended_early',
       mode: 'demo',
       prePain: Math.max(0, comfort - 2),
-      comfort,
+      comfort: 11 - comfort, // rows above are written as discomfort (1 = best); stored as comfort (10 = best)
       note,
     };
   });
@@ -64,9 +64,9 @@ export function makeSampleData(now = Date.now(), patientName = 'Asha Verma'): { 
     sets: { ...DEFAULT_SETS },
     maxLevel: 2,
     changes: 'easier',
-    comfortLimit: 7,
+    comfortLimit: 4,
     days: [true, true, true, true, true, true, false],
-    progression: { enabled: true, everyDays: 7, increase: 'duration', comfortGate: 4 },
+    progression: { enabled: true, everyDays: 7, increase: 'duration', comfortGate: 7 },
     progressFrom: started,
     painCheck: true,
     painLimit: 7,

@@ -52,6 +52,11 @@ describe('prescription link', () => {
 
   it('clamps unsafe values from a hand-made link', () => {
     const bad = btoa(JSON.stringify({ v: 1, patientName: 'A', level: 3, maxLevel: 1, painLimit: 99, comfortLimit: 1 }));
-    expect(decodePlanShare(bad)).toMatchObject({ level: 3, maxLevel: 3, painLimit: 9, comfortLimit: 4 });
+    expect(decodePlanShare(bad)).toMatchObject({ level: 3, maxLevel: 3, painLimit: 9, comfortLimit: 7 }); // old-scale 1 → 10 → clamped
+  });
+
+  it('converts comfort limits in links made before the scale was flipped', () => {
+    const old = btoa(JSON.stringify({ v: 1, patientName: 'A', level: 1, comfortLimit: 7, progression: { enabled: true, comfortGate: 4 } }));
+    expect(decodePlanShare(old)).toMatchObject({ comfortLimit: 4, progression: { comfortGate: 7 } });
   });
 });

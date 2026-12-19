@@ -4,17 +4,17 @@ import { navigate } from '../router';
 import { activePlan } from '../store/activePlan';
 import { sessionStore } from '../store/sessions';
 import { SessionRunner } from './runner';
-import type { PatternId, SpeedLevel } from './patterns';
-import { machineLimitsFor, prescribedChoice } from './prescription';
+import { machineLimitsFor, prescribedChoice, type SetupChoice } from './prescription';
 
 /** Id of the session just finished, for the comfort check screen. */
 export const lastSessionId = signal<string | null>(null);
 
 /** Session setup choices, remembered while the app is open. */
-export const setupChoice = signal<{ minutes: number; level: SpeedLevel; pattern: PatternId }>({
+export const setupChoice = signal<SetupChoice>({
   minutes: 10,
   level: 1,
   pattern: 'warmup',
+  direction: 'forward',
 });
 
 /** App-wide session runner. Every finished session is saved immediately, then the comfort check opens. */

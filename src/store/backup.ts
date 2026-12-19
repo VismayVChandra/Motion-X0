@@ -1,10 +1,10 @@
-import { sanitizePlan, type Plan } from './plan';
-import { sanitizeRecord, type SessionRecord } from './sessions';
+import { sanitizePlan, upgradeLegacyPlan, type Plan } from './plan';
+import { flipComfort, sanitizeRecord, type SessionRecord } from './sessions';
 import { sanitizeSettings, type Settings } from './settings';
 
 /** Backup file format. Validated on restore like stored data, so a damaged file cannot break the app. */
 const BACKUP_APP = 'motionx';
-const BACKUP_VERSION = 1;
+const BACKUP_VERSION = 2; // v2: comfort scale with 10 = very comfortable (v1 files are converted)
 export const MAX_BACKUP_BYTES = 5_000_000;
 
 export interface Backup {
@@ -29,14 +29,16 @@ export function parseBackup(text: string): Backup | null {
   }
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (r.app !== BACKUP_APP || r.v !== BACKUP_VERSION || !Array.isArray(r.sessions)) return null;
-  const sessions = r.sessions.map(sanitizeRecord).filter((s): s is SessionRecord => s !== null);
+  if (r.app !== BACKUP_APP || (r.v !== BACKUP_VERSION && r.v !== 1) || !Array.isArray(r.sessions)) return null;
+  const legacy = r.v === 1;
+  let sessions = r.sessions.map(sanitizeRecord).filter((s): s is SessionRecord => s !== null);
+  if (legacy) sessions = sessions.map((s) => (s.comfort === null ? s : { ...s, comfort: flipComfort(s.comfort) }));
   const settings = sanitizeSettings(r.settings);
   settings.languageChosen = true; // a restored phone is not a first open
   return {
     exportedAt: typeof r.exportedAt === 'number' ? r.exportedAt : 0,
     settings,
-    plan: r.plan ? sanitizePlan(r.plan) : null,
+    plan: r.plan ? sanitizePlan(legacy ? upgradeLegacyPlan(r.plan) : r.plan) : null,
     sessions,
   };
 }

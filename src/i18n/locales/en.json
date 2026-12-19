@@ -107,14 +107,13 @@
   },
   "comfort": {
     "none": "No comfort score",
-    "high": "High",
     "okay": "Okay",
-    "comfortable": "Comfortable"
+    "comfortable": "Comfortable",
+    "low": "Low"
   },
   "chart": {
     "goal": "Goal {n}",
     "comfortSummary": "Comfort scores for the last {n} sessions: {list}.",
-    "comfortHigh": "{n} at or above the advisory level of {level}.",
     "earlier": "Earlier",
     "latest": "Latest",
     "score": "Score",
@@ -122,7 +121,10 @@
     "atOrAbove": "At or above {level}",
     "painSummary": "Pain scores before the last {n} sessions: {list}.",
     "painScore": "Pain",
-    "painLimit": "Pain limit ({level})"
+    "painLimit": "Pain limit ({level})",
+    "comfortLow": "{n} at or below the advisory level of {level}.",
+    "painHigh": "{n} at or above the pain limit of {level}.",
+    "atOrBelow": "At or below {level}"
   },
   "connect": {
     "title": "Connect to your MOTION-X",
@@ -191,7 +193,8 @@
     "fault_battery_lowText": "This protects the battery. Charge it (or fit a charged one); the machine is ready again a few seconds later.",
     "fault_stalled": "Motor blocked: stopped for safety",
     "fault_stalledText": "The motor was driven but the pedal did not turn. Check that nothing is caught and the patient is comfortable before starting again.",
-    "stalledReset": "Checked: allow starting again"
+    "stalledReset": "Checked: allow starting again",
+    "reversing": "Reversing: the motor slows to a stop, pauses, then turns the other way."
   },
   "demo": {
     "title": "Demo tools",
@@ -322,7 +325,9 @@
     "start": "Start session",
     "locked": "Your therapist set this session. Press Start when you are ready.",
     "easier": "Your therapist allows shorter or slower sessions only.",
-    "setsSummary": "{count} sets of {work}, {rest} rest between sets (motor stopped)"
+    "setsSummary": "{count} sets of {work}, {rest} rest between sets (motor stopped)",
+    "alternateEvery": "every {n} min",
+    "directionFixed": "Direction set by your therapist: {dir}"
   },
   "live": {
     "title": "Live session",
@@ -360,10 +365,10 @@
     "summary": "{time} · Level {level} · {cycles} cycles · saved",
     "summaryOf": "{time} of {planned} · Level {level} · {cycles} cycles · saved",
     "question": "How comfortable did that feel?",
-    "help": "Tap one number. 1 is very comfortable, 10 is very uncomfortable.",
+    "help": "Tap one number. 1 is very uncomfortable, 10 is very comfortable.",
     "scoreLabel": "Comfort score",
-    "aria1": "1, very comfortable",
-    "aria10": "10, very uncomfortable",
+    "aria1": "1, very uncomfortable",
+    "aria10": "10, very comfortable",
     "veryComfortable": "Very comfortable",
     "veryUncomfortable": "Very uncomfortable",
     "advice": "Please stop and consult your therapist before your next session.",
@@ -404,8 +409,8 @@
     "doneOfPlanned": "{done} of {planned} sessions so far",
     "today": "Sessions today",
     "avgComfort": "Avg. comfort, 7 days (1–10)",
-    "highScores": "High comfort scores ({n}+) to review, 7 days",
-    "comfortSub": "Last {n} scored sessions · lower is more comfortable",
+    "highScores": "Low comfort scores ({n} or less) to review, 7 days",
+    "comfortSub": "Last {n} scored sessions · higher is more comfortable",
     "latest": "Latest sessions",
     "cycles": "{n} cycles",
     "noSessions": "No sessions yet.",
@@ -421,7 +426,7 @@
     "changes_locked": "Nothing",
     "changes_lockedDesc": "The patient can only start the session exactly as prescribed",
     "comfortLimit": "Comfort limit",
-    "comfortLimitDesc": "At this score or higher the patient is advised to stop and consult you, and the session is flagged.",
+    "comfortLimitDesc": "At this score or lower the patient is advised to stop and consult you, and the session is flagged.",
     "comfortLimitUnit": "or more",
     "setsCount": "Number of sets",
     "setsUnit": "sets",
@@ -440,8 +445,8 @@
     "prog_durationDesc": "next length, or +1 set",
     "prog_level": "Faster",
     "prog_levelDesc": "+1 level, up to the max",
-    "progGate": "Only if average comfort is at most",
-    "progGateUnit": "or less",
+    "progGate": "Only if average comfort is at least",
+    "progGateUnit": "or more",
     "painCheck": "Pain check before each session",
     "painCheckDesc": "The patient rates pain from 0 to 10 before starting. The score is saved with the session.",
     "painLimit": "Do not start at a pain score of",
@@ -451,7 +456,7 @@
     "progNext": "Next check: {date}",
     "progUp": "stepped up (average comfort {avg})",
     "progTooFew": "held: {n} scored sessions, needs {min}",
-    "progComfort": "held: average comfort {avg}, needs {gate} or less",
+    "progComfort": "held: average comfort {avg}, needs {gate} or more",
     "progAtMax": "at the maximum: no further step",
     "direction": "Direction",
     "directionDesc": "The machine always slows to a stop and pauses before changing direction.",
@@ -460,7 +465,9 @@
     "dir_alternate": "Alternate",
     "alternateEvery": "Switch direction every",
     "alternateAria": "Switch every {n} minutes",
-    "painSub": "Last {n} sessions · 7-day average {avg}"
+    "painSub": "Last {n} sessions · 7-day average {avg}",
+    "comfortLimitUnitLow": "or less",
+    "comfortLimitValue": "{n} or less"
   },
   "history": {
     "title": "History",
@@ -490,7 +497,7 @@
     "adherenceNoPlan": "Shown once your therapist sets a plan",
     "adherenceSummary": "Weekly adherence: {list}.",
     "comfort": "Comfort score trend",
-    "comfortSub": "Lower is more comfortable",
+    "comfortSub": "Higher is more comfortable",
     "noScores": "No comfort scores yet.",
     "all": "All sessions",
     "tapForReport": "Tap a session for its printable report.",
@@ -517,7 +524,7 @@
     "modeDevice": "MOTION-X device",
     "modeDemo": "Demo mode (simulated)",
     "comfort": "Comfort check",
-    "comfortScale": "1 = very comfortable, 10 = very uncomfortable",
+    "comfortScale": "1 = very uncomfortable, 10 = very comfortable",
     "plan": "Plan and progress",
     "prescribed": "Plan",
     "planLine": "Level {level} · {min} min",
@@ -589,7 +596,7 @@
     },
     "s4": {
       "title": "Rate your comfort",
-      "text": "After each session tap 1–10. A score of 7 or more shows advice to stop and talk to your therapist."
+      "text": "After each session tap 1–10 (10 is very comfortable). A score of 4 or less shows advice to stop and talk to your therapist."
     },
     "s5": {
       "title": "See progress",
@@ -687,6 +694,7 @@
     "steps": "stepped up {n} of {of} times",
     "share": "Send summary",
     "copyText": "Text to copy into a message",
-    "shareText": "MOTION-X progress for {name}, {from} to {to}: {done} of {planned} planned sessions ({pct}%), {min} min of exercise, average comfort {comfort}/10, average pain before sessions {pain}/10."
+    "shareText": "MOTION-X progress for {name}, {from} to {to}: {done} of {planned} planned sessions ({pct}%), {min} min of exercise, average comfort {comfort}/10, average pain before sessions {pain}/10.",
+    "atOrBelow": "{n} at or below {level}"
   }
 }

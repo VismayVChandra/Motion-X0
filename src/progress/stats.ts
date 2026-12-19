@@ -233,7 +233,7 @@ export interface PeriodSummary {
   pct: number | null;
   minutes: number;
   avgComfort: number | null;
-  highComfort: number;
+  lowComfort: number;
   avgPain: number | null;
   highPain: number;
 }
@@ -274,7 +274,7 @@ export function periodSummary(
     pct: planned ? Math.round((done / planned) * 100) : null,
     minutes: Math.round(inPeriod.reduce((sum, s) => sum + s.activeSec, 0) / 60),
     avgComfort: avg(comfort),
-    highComfort: comfort.filter((c) => c >= limits.comfort).length,
+    lowComfort: comfort.filter((c) => c <= limits.comfort).length, // 10 = very comfortable
     avgPain: avg(pain),
     highPain: pain.filter((p) => p >= limits.pain).length,
   };

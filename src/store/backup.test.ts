@@ -33,3 +33,16 @@ describe('therapist PIN', () => {
     expect(hashPin('1234')).toMatch(/^[0-9a-f]{8}$/);
   });
 });
+
+describe('backup from before the comfort scale was flipped', () => {
+  it('converts comfort scores and limits', () => {
+    const v1 = JSON.stringify({
+      app: 'motionx', v: 1, exportedAt: 1, settings: {},
+      plan: { patientName: 'A', level: 1, durationMin: 10, sessionsPerDay: 1, note: '', comfortLimit: 7, progression: { enabled: true, comfortGate: 4 } },
+      sessions: [{ id: 'a', startedAt: 1, endedAt: 2, plannedSec: 60, activeSec: 60, level: 1, pattern: 'constant', cycles: 1, endReason: 'completed', mode: 'demo', comfort: 3, note: '' }],
+    });
+    const b = parseBackup(v1)!;
+    expect(b.sessions[0].comfort).toBe(8);
+    expect(b.plan).toMatchObject({ comfortLimit: 4, progression: { comfortGate: 7 } });
+  });
+});

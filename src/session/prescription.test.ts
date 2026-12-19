@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizePlan, type Plan } from '../store/plan';
 import { buildSchedule, setsTotalSec } from './patterns';
-import { clampChoice, maxLevelFor, sessionConfigFor, setupOptions } from './prescription';
+import { clampChoice, manualDirections, maxLevelFor, sessionConfigFor, setupOptions } from './prescription';
 
 const plan = (over: Record<string, unknown> = {}): Plan =>
   sanitizePlan({ patientName: 'Asha', level: 2, durationMin: 10, sessionsPerDay: 2, note: '', ...over })!;
@@ -24,7 +24,7 @@ describe('sets pattern', () => {
 describe('plan prescription fields', () => {
   it('gives plans saved before Wave 7 the old behaviour', () => {
     const p = plan();
-    expect(p).toMatchObject({ pattern: 'warmup', maxLevel: 3, changes: 'free', comfortLimit: 7 });
+    expect(p).toMatchObject({ pattern: 'warmup', maxLevel: 3, changes: 'free', comfortLimit: 4 });
   });
 
   it('never lets the maximum speed sit below the prescribed level', () => {
@@ -38,7 +38,7 @@ describe('plan prescription fields', () => {
 
   it('rejects odd values back to safe defaults', () => {
     const p = plan({ comfortLimit: 99, sets: { count: 50, workSec: 7, restSec: 5 }, changes: 'anything' });
-    expect(p.comfortLimit).toBe(9);
+    expect(p.comfortLimit).toBe(7); // highest allowed limit
     expect(p.sets).toEqual({ count: 10, workSec: 120, restSec: 60 });
     expect(p.changes).toBe('free');
   });
@@ -68,17 +68,22 @@ describe('what the patient may choose', () => {
 
   it('locked: only the prescribed session', () => {
     const o = setupOptions(plan({ changes: 'locked', level: 1, durationMin: 5, pattern: 'constant' }));
-    expect(o).toEqual({ durations: [5], levels: [1], patterns: ['constant'], locked: true });
+    expect(o).toEqual({ durations: [5], levels: [1], patterns: ['constant'], directions: ['forward'], locked: true });
   });
 
   it('clamps a choice that is no longer allowed', () => {
     const p = plan({ changes: 'easier', level: 2, durationMin: 10, pattern: 'warmup' });
-    expect(clampChoice({ minutes: 20, level: 3, pattern: 'constant' }, p)).toEqual({ minutes: 10, level: 2, pattern: 'warmup' });
+    expect(clampChoice({ minutes: 20, level: 3, pattern: 'constant', direction: 'backward' }, p)).toEqual({
+      minutes: 10,
+      level: 2,
+      pattern: 'warmup',
+      direction: 'forward', // the prescribed direction
+    });
   });
 
   it('a sets session takes its length and sets from the plan', () => {
     const p = plan({ pattern: 'sets', sets: { count: 2, workSec: 60, restSec: 30 }, changes: 'locked' });
-    expect(sessionConfigFor({ minutes: 20, level: 3, pattern: 'sets' }, p)).toEqual({
+    expect(sessionConfigFor({ minutes: 20, level: 3, pattern: 'sets', direction: 'forward' }, p)).toEqual({
       durationSec: 150,
       level: 2,
       pattern: 'sets',
@@ -88,3 +93,35 @@ describe('what the patient may choose', () => {
     });
   });
 });
+
+describe('direction for the patient', () => {
+  it('without a plan, or when the patient may change anything: all three directions', () => {
+    expect(setupOptions(null).directions).toEqual(['forward', 'backward', 'alternate']);
+    expect(setupOptions(plan({ changes: 'free', direction: 'backward' })).directions).toEqual(['forward', 'backward', 'alternate']);
+  });
+
+  it('shorter-or-slower and locked plans keep the therapist\'s direction', () => {
+    expect(setupOptions(plan({ changes: 'easier', direction: 'backward' })).directions).toEqual(['backward']);
+    expect(setupOptions(plan({ changes: 'locked', direction: 'alternate' })).directions).toEqual(['alternate']);
+  });
+
+  it('the patient\'s choice goes into the session; alternating uses the plan\'s interval', () => {
+    const p = plan({ changes: 'free', alternateMin: 5 });
+    expect(sessionConfigFor({ minutes: 10, level: 1, pattern: 'constant', direction: 'alternate' }, p)).toMatchObject({
+      direction: 'alternate',
+      alternateSec: 300,
+    });
+    expect(sessionConfigFor({ minutes: 10, level: 1, pattern: 'constant', direction: 'backward' }, null)).toMatchObject({
+      direction: 'backward',
+      alternateSec: 120,
+    });
+  });
+
+  it('manual control on the Device screen follows the same rule', () => {
+    expect(manualDirections(null)).toEqual(['fwd', 'rev']);
+    expect(manualDirections(plan({ changes: 'locked', direction: 'forward' }))).toEqual(['fwd']);
+    expect(manualDirections(plan({ changes: 'easier', direction: 'backward' }))).toEqual(['rev']);
+    expect(manualDirections(plan({ changes: 'locked', direction: 'alternate' }))).toEqual(['fwd', 'rev']);
+  });
+});
+
