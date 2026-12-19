@@ -2,11 +2,21 @@ import {
   BATTERY_CUTOFF_V_PER_CELL,
   BATTERY_WARN_V_PER_CELL,
   batteryPercent,
+  CAL_SLEW_US_PER_S,
+  ESC_MAX_US,
+  ESC_MIN_US,
+  ESC_STOP_US,
+  FACTORY_CALIBRATION,
   HEARTBEAT_TIMEOUT_MS,
   NOMINAL_RPM,
   REVERSE_PAUSE_MS,
+  validCalibration,
 } from './protocol';
-import type { Command, ControlSource, DeviceState, Direction, FaultCode, Level } from './types';
+import { LATEST_FIRMWARE } from './firmware';
+import type { Calibration, Command, ControlSource, DeviceState, Direction, FaultCode, Level } from './types';
+
+/** The simulated motor's real dead zone (µs from stop), so the calibration wizard can find it. */
+export const SIM_DEADBAND_US = { fwd: 62, rev: 60 } as const;
 
 /** Max output change per second when speeding up (stopped → full takes ≥ 4 s). */
 export const RAMP_UP_PER_S = 0.25;
@@ -21,6 +31,8 @@ export interface MotorModelOptions {
   rpmSensor?: boolean;
   /** Simulate an INA219 (current) being fitted. Default true. */
   currentSensor?: boolean;
+  /** Bidirectional ESC. Default true. */
+  reversible?: boolean;
 }
 
 const outputFor = (level: Level) => level / 3;
@@ -48,6 +60,10 @@ export class MotorModel {
   private lastTickAt: number;
   private readonly rpmSensor: boolean;
   private readonly currentSensor: boolean;
+  private readonly reversible: boolean;
+  private cal: Calibration = { ...FACTORY_CALIBRATION, fwd: [...FACTORY_CALIBRATION.fwd], rev: [...FACTORY_CALIBRATION.rev], db: [...FACTORY_CALIBRATION.db] };
+  /** Calibration mode, like the firmware's calRun. */
+  private calRun = { active: false, exiting: false, target: ESC_STOP_US, out: ESC_STOP_US, side: 0, stoppedSince: 0 };
 
   constructor(now: number, options: MotorModelOptions = {}) {
     // Boots stopped.
@@ -56,6 +72,12 @@ export class MotorModel {
     this.stoppedSince = now;
     this.rpmSensor = options.rpmSensor ?? true;
     this.currentSensor = options.currentSensor ?? true;
+    this.reversible = options.reversible ?? true;
+  }
+
+  private calAbort(): void {
+    if (!this.calRun.active) return;
+    this.calRun = { ...this.calRun, active: false, exiting: false, target: ESC_STOP_US, out: ESC_STOP_US };
   }
 
   /** Apply a command. `source` is 'app' for WebSocket commands, 'ir' for the remote. */
@@ -67,11 +89,13 @@ export class MotorModel {
       case 'ping':
         return;
       case 'estop':
+        this.calAbort();
         this.output = 0;
         this.target = 0;
         this.fault = 'estop';
         return;
       case 'stop':
+        this.calAbort(); // stop always wins, calibration too
         this.target = 0;
         return;
       case 'reset':
@@ -84,9 +108,11 @@ export class MotorModel {
         return;
       case 'set_speed': {
         if (cmd.level === 0) {
+          this.calAbort();
           this.target = 0;
           return;
         }
+        if (this.calRun.active) return; // calibrating: speed keys do nothing
         if (this.fault === 'estop' || this.fault === 'battery_low') return; // latched / battery too low
         // After a jam stop, a deliberate new speed request (someone checked the machine) clears it.
         if (this.fault === 'stalled') this.fault = null;
@@ -99,7 +125,67 @@ export class MotorModel {
         this.source = source;
         return;
       }
+      case 'cal_start':
+        if (source !== 'app' || this.calRun.active || this.output > EPS || this.target > 0 || this.fault !== null) return;
+        this.calRun = { active: true, exiting: false, target: ESC_STOP_US, out: ESC_STOP_US, side: 0, stoppedSince: now };
+        this.source = 'app';
+        return;
+      case 'cal_pulse': {
+        if (!this.calRun.active || this.calRun.exiting) return;
+        const lo = this.reversible ? ESC_MIN_US : ESC_STOP_US;
+        this.calRun.target = Math.max(lo, Math.min(ESC_MAX_US, cmd.us));
+        return;
+      }
+      case 'cal_save':
+        if (!this.calRun.active || this.calRun.exiting || !validCalibration(cmd, this.reversible)) return;
+        this.cal = { fwd: [...cmd.fwd], rev: this.reversible ? [...cmd.rev] : this.cal.rev, db: [cmd.db[0], this.reversible ? cmd.db[1] : this.cal.db[1]], custom: true };
+        this.calRun.target = ESC_STOP_US;
+        this.calRun.exiting = true;
+        return;
+      case 'cal_end':
+        if (!this.calRun.active) return;
+        this.calRun.target = ESC_STOP_US;
+        this.calRun.exiting = true;
+        return;
+      case 'cal_reset':
+        if (this.calRun.active || this.output > EPS || this.target > 0) return;
+        this.cal = { ...FACTORY_CALIBRATION, fwd: [...FACTORY_CALIBRATION.fwd], rev: [...FACTORY_CALIBRATION.rev], db: [...FACTORY_CALIBRATION.db] };
+        return;
     }
+  }
+
+  /** Calibration step: slew toward the target, through stop with a pause before reversing. */
+  private calStep(dtMs: number, at: number): void {
+    const r = this.calRun;
+    if (this.fault !== null) return this.calAbort();
+    if (at - this.lastAppMsgAt > HEARTBEAT_TIMEOUT_MS) {
+      this.calAbort();
+      this.fault = 'heartbeat_timeout';
+      return;
+    }
+    const want = Math.sign(r.target - ESC_STOP_US);
+    const have = Math.abs(r.out - ESC_STOP_US) < 0.25 ? 0 : Math.sign(r.out - ESC_STOP_US);
+    let goal = r.target;
+    if (have !== 0 && want !== have) goal = ESC_STOP_US;
+    if (have === 0 && want !== 0 && r.side !== 0 && want !== r.side && at - r.stoppedSince < REVERSE_PAUSE_MS) goal = ESC_STOP_US;
+    const step = (CAL_SLEW_US_PER_S * dtMs) / 1000;
+    const before = r.out;
+    r.out = r.out < goal ? Math.min(goal, r.out + step) : Math.max(goal, r.out - step);
+    if (Math.abs(r.out - ESC_STOP_US) < 0.25) {
+      if (Math.abs(before - ESC_STOP_US) >= 0.25) r.stoppedSince = at;
+      r.out = ESC_STOP_US;
+    } else r.side = Math.sign(r.out - ESC_STOP_US);
+    if (r.exiting && r.out === ESC_STOP_US) {
+      r.active = false;
+      r.exiting = false;
+    }
+  }
+
+  /** Simulated crank speed for a raw pulse: nothing inside the dead zone, then roughly linear. */
+  private calRpm(): number {
+    const off = this.calRun.out - ESC_STOP_US;
+    const dz = off >= 0 ? SIM_DEADBAND_US.fwd : SIM_DEADBAND_US.rev;
+    return Math.abs(off) > dz ? (Math.abs(off) - dz) * 0.45 : 0;
   }
 
   /** Advance time to `now`, applying ramps and the heartbeat timeout in small steps. */
@@ -147,6 +233,7 @@ export class MotorModel {
 
   private step(dtMs: number, at: number): void {
     this.batteryRules(at);
+    if (this.calRun.active) return this.calStep(dtMs, at);
     const active = this.output > EPS || this.target > 0;
     if (this.source === 'app' && active && this.fault === null && at - this.lastAppMsgAt > HEARTBEAT_TIMEOUT_MS) {
       this.target = 0;
@@ -198,13 +285,20 @@ export class MotorModel {
     return this.output;
   }
 
+  /** Calibration in use (for tests). */
+  getCalibration(): Calibration {
+    return this.cal;
+  }
+
   getState(): DeviceState {
-    const running = this.output > EPS;
+    const calMoving = this.calRun.active && this.calRun.out !== ESC_STOP_US;
+    const running = this.output > EPS || calMoving;
+    const rpm = this.calRun.active ? this.calRpm() : this.rpm();
     return {
       level: this.reachedLevel(),
       targetLevel: this.target,
       running,
-      rpm: this.rpmSensor ? Math.round(this.rpm() * 10) / 10 : null,
+      rpm: this.rpmSensor ? Math.round(rpm * 10) / 10 : null,
       current: this.currentSensor ? Math.round((running ? 0.3 + this.output * 1.5 : 0.05) * 100) / 100 : null,
       fault: this.fault,
       source: this.source,
@@ -214,6 +308,11 @@ export class MotorModel {
       batteryV: Math.round(this.batteryV * 10) / 10,
       batteryPct: batteryPercent(this.batteryV, 3),
       batteryLow: this.batteryV < BATTERY_WARN_V_PER_CELL * 3,
+      fw: LATEST_FIRMWARE,
+      reversible: this.reversible,
+      calActive: this.calRun.active,
+      calUs: this.calRun.active ? Math.round(this.calRun.out) : null,
+      calib: { ...this.cal, fwd: [...this.cal.fwd], rev: [...this.cal.rev], db: [...this.cal.db] },
     };
   }
 }

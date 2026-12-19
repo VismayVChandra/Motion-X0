@@ -33,6 +33,7 @@ let gz = 0;
 const rows = [];
 for (const file of files(outDir)) {
   const rel = relative(outDir, file).replaceAll('\\', '/');
+  if (rel.startsWith('machine/')) continue; // update files for the website only, not the machine's own copy
   const target = `/${rel}.gz`;
   if (target.length > LITTLEFS_NAME_MAX) throw new Error(`Path too long for LittleFS (${target.length} > 31): ${target}`);
   const input = readFileSync(file);

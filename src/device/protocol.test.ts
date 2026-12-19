@@ -1,3 +1,4 @@
+import type { DeviceState } from './types';
 import { describe, expect, it } from 'vitest';
 import { encodeCommand, encodeState, parseCommand, parseDeviceMessage } from './protocol';
 
@@ -6,12 +7,12 @@ describe('parseDeviceMessage', () => {
     const s = parseDeviceMessage(
       '{"type":"state","v":1,"level":1,"target_level":2,"running":true,"rpm":18.5,"current":0.9,"fault":null,"source":"app"}',
     );
-    expect(s).toEqual({ level: 1, targetLevel: 2, running: true, rpm: 18.5, current: 0.9, fault: null, source: 'app', dir: 'fwd', targetDir: 'fwd', maxLevel: 3, batteryV: null, batteryPct: null, batteryLow: false });
+    expect(s).toEqual({ level: 1, targetLevel: 2, running: true, rpm: 18.5, current: 0.9, fault: null, source: 'app', dir: 'fwd', targetDir: 'fwd', maxLevel: 3, batteryV: null, batteryPct: null, batteryLow: false, fw: null, reversible: true, calActive: false, calUs: null, calib: null });
   });
 
   it('accepts the minimal brief format (no v, target_level, source)', () => {
     const s = parseDeviceMessage('{"type":"state","level":2,"running":true,"rpm":null,"current":null,"fault":null}');
-    expect(s).toEqual({ level: 2, targetLevel: 2, running: true, rpm: null, current: null, fault: null, source: 'none', dir: 'fwd', targetDir: 'fwd', maxLevel: 3, batteryV: null, batteryPct: null, batteryLow: false });
+    expect(s).toEqual({ level: 2, targetLevel: 2, running: true, rpm: null, current: null, fault: null, source: 'none', dir: 'fwd', targetDir: 'fwd', maxLevel: 3, batteryV: null, batteryPct: null, batteryLow: false, fw: null, reversible: true, calActive: false, calUs: null, calib: null });
   });
 
   it('reads the battery (Wave 10 firmware)', () => {
@@ -91,7 +92,7 @@ describe('commands', () => {
 
 describe('encodeState', () => {
   it('produces snake_case wire format that parses back', () => {
-    const state = { level: 1, targetLevel: 3, running: true, rpm: 15, current: null, fault: null, source: 'ir', dir: 'rev', targetDir: 'rev', maxLevel: 2, batteryV: 11.4, batteryPct: 62, batteryLow: false } as const;
+    const state = { level: 1, targetLevel: 3, running: true, rpm: 15, current: null, fault: null, source: 'ir', dir: 'rev', targetDir: 'rev', maxLevel: 2, batteryV: 11.4, batteryPct: 62, batteryLow: false, fw: '0.10.0', reversible: true, calActive: true, calUs: 1580, calib: { fwd: [1590, 1605, 1615], rev: [1410, 1395, 1385], db: [55, 58], custom: true } } satisfies DeviceState;
     const wire = JSON.parse(encodeState(state));
     expect(wire).toMatchObject({ type: 'state', v: 1, target_level: 3 });
     expect(parseDeviceMessage(encodeState(state))).toEqual(state);

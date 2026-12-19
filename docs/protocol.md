@@ -21,6 +21,11 @@ JSON text frames over a WebSocket at `ws://192.168.4.1/ws`. The ESP32 runs its o
 | `{"cmd":"estop"}` | Emergency stop: cut motor output **immediately** (no ramp) and latch `fault = "estop"`. |
 | `{"cmd":"reset"}` | Clear a latched fault. Only accepted when the motor is stopped. Does not restart the motor. |
 | `{"cmd":"ping"}` | Heartbeat. The device answers with a `state` message. |
+| `{"cmd":"cal_start"}` | Enter calibration mode (firmware 0.10). Only from the app, with the motor stopped and no fault. See *Calibration*. |
+| `{"cmd":"cal_pulse","us":P}` | Calibration mode: drive the ESC with pulse `P` µs, clamped to the hard limits (1360–1640). |
+| `{"cmd":"cal_save","fwd":[a,b,c],"rev":[d,e,f],"db":[s,r]}` | Store a calibration (levels 1–3 forward and backward, start offsets) if it passes the rules below, then ramp to stop and leave calibration mode. Invalid values are ignored. |
+| `{"cmd":"cal_end"}` | Leave calibration mode without saving (ramps back to stop). |
+| `{"cmd":"cal_reset"}` | Go back to the factory values in `config.h` (motor stopped, not calibrating). |
 
 Level mapping matches the existing IR remote: `0` = stop, `1` / `2` / `3` = speed levels.
 
@@ -49,6 +54,11 @@ Unknown or malformed messages are ignored. They do **not** count as a heartbeat.
 | `battery_v` | number \| null | Battery pack voltage; `null` without a battery monitor. |
 | `battery_pct` | 0–100 \| null | Charge estimate (LiPo resting-voltage table). |
 | `battery_low` | bool | Below the warning level (3.5 V per cell): charge soon. |
+| `fw` | string | Firmware version (0.10 and later). |
+| `reversible` | bool | The ESC can turn backward (`ESC_REVERSIBLE`). |
+| `cal_active` | bool | Calibration mode. `running` is true while the calibration pulse is away from stop. |
+| `cal_us` | number \| null | Pulse output in calibration mode (µs), else `null`. |
+| `cal` | object | Calibration in use: `{"fwd":[1600,1615,1625],"rev":[1400,1385,1375],"db":[65,65],"custom":false}`. `custom` is false for the factory values. |
 
 Sent about once per second, and immediately after any change (level reached, command accepted, fault set or cleared).
 
@@ -96,6 +106,39 @@ The keypad on the machine follows the same rules as the IR remote below (`source
 - Slow-down and `stop`: at most ⅓ of full output per second (level 3 → stop takes about 3 s).
 - Ramps from stop begin at the edge of the ESC's dead zone (`ESC_DEADBAND_US`), where the motor starts turning, so the whole ramp is visible as a gradual change of speed.
 - `estop` and heartbeat timeout: `estop` is immediate; timeout uses the fast slow-down ramp.
+
+## Calibration (firmware 0.10)
+
+The app's wizard (Settings → Machine setup → Calibrate speeds) finds where this motor starts turning
+and sets the three speeds by feel. The safety stays in the firmware:
+
+- Calibration starts only from a standstill with no fault, and only from the app.
+- The pulse changes at most 60 µs per second, never beyond the hard limits, and goes through stop
+  with a 1 s pause before changing direction.
+- Any stop (app, IR `0`, keypad `0`/`D`), an e-stop, a fault or 2 s without a heartbeat leaves
+  calibration at once (stop pulse). Speed keys do nothing while calibrating. The LCD shows
+  `Calibrating / 1580 us  D Stop`.
+- Rules for saving (the app checks them too): forward `1500 < 1500+s <= Gentle < Steady < Brisk <= 1640`,
+  backward the mirror image down to 1360, start offsets 5–150 µs. Stored in NVS; a damaged stored
+  value falls back to `config.h`.
+
+## Updates over Wi-Fi (firmware 0.10)
+
+| Request | Meaning |
+|---|---|
+| `GET /update` | Update page built into the firmware: works even when the app files are missing. Opened automatically when they are. |
+| `GET /api/info` | `{"fw":"0.10.0","app":true}`: firmware version and whether the app files are present. |
+| `POST /api/update?target=app` | Multipart upload of `motionx-app.bin` (a LittleFS image). Replaces the app files; no restart. |
+| `POST /api/update?target=firmware` | Multipart upload of `motionx-firmware.bin`. Written to the spare OTA slot; the machine restarts into it. A failed upload leaves the old firmware running. |
+
+Answers: `200 {"ok":true,"restart":bool}`, `409 {"ok":false,"error":"motor_running"|"busy"}`,
+`400 {"ok":false,"error":"not_firmware"|"not_app_image"|...}`. The first bytes are checked before
+anything is written (firmware: `0xE9`; app image: `littlefs` at offset 8). While an upload runs,
+speed and calibration commands are refused and the motor is held stopped. An upload silent for 20 s
+is cancelled.
+
+The website publishes the files at `/machine/motionx-firmware.bin`, `/machine/motionx-app.bin`
+and `/machine/latest.json` (built with `npm run build:machine`).
 
 ## Nominal rpm per level
 

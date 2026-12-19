@@ -16,6 +16,19 @@ export interface DeviceLimits {
   maxMin: number;
 }
 
+/**
+ * Speed calibration stored on the machine: the ESC pulse (µs) for levels 1-3 in each direction,
+ * and the dead-zone edge (µs from stop) where the motor just starts turning.
+ */
+export interface Calibration {
+  fwd: [number, number, number];
+  rev: [number, number, number];
+  /** Start offset forward, backward. */
+  db: [number, number];
+  /** false: the factory values from config.h. */
+  custom: boolean;
+}
+
 /** App → device commands (see docs/protocol.md). */
 export type Command =
   | { cmd: 'set_speed'; level: Level; dir?: Direction }
@@ -23,7 +36,13 @@ export type Command =
   | { cmd: 'stop' }
   | { cmd: 'estop' }
   | { cmd: 'reset' }
-  | { cmd: 'ping' };
+  | { cmd: 'ping' }
+  // Calibration mode (docs/protocol.md, "Calibration")
+  | { cmd: 'cal_start' }
+  | { cmd: 'cal_pulse'; us: number }
+  | { cmd: 'cal_save'; fwd: [number, number, number]; rev: [number, number, number]; db: [number, number] }
+  | { cmd: 'cal_end' }
+  | { cmd: 'cal_reset' };
 
 /** Device state as used inside the app (camelCase; the wire format is snake_case). */
 export interface DeviceState {
@@ -47,6 +66,16 @@ export interface DeviceState {
   batteryPct: number | null;
   /** Below the warning level: charge soon. (Below the cut-off the fault is "battery_low".) */
   batteryLow: boolean;
+  /** Firmware version; null for firmware before 0.10. */
+  fw: string | null;
+  /** The ESC can turn backward. */
+  reversible: boolean;
+  /** Calibration mode: the app drives the pulse directly. */
+  calActive: boolean;
+  /** Pulse output in calibration mode (µs), else null. */
+  calUs: number | null;
+  /** Calibration in use; null for firmware before 0.10. */
+  calib: Calibration | null;
 }
 
 /** Transport status, separate from what the device reports. */

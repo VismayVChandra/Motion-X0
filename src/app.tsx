@@ -3,6 +3,8 @@ import { ImportPlan } from './screens/ImportPlan';
 import { FirstRun } from './screens/FirstRun';
 import { Summary } from './screens/Summary';
 import { Programs } from './screens/Programs';
+import { Machine } from './screens/Machine';
+import { Calibrate } from './screens/Calibrate';
 import { PinGate } from './ui/PinGate';
 import { DeviceScreen } from './screens/DeviceScreen';
 import { Guide } from './screens/Guide';
@@ -46,6 +48,10 @@ function Screen() {
     case 'programs':
     case 'program':
       return <Programs />;
+    case 'machine':
+      return <Machine />;
+    case 'calibrate':
+      return <Calibrate />;
   }
 }
 

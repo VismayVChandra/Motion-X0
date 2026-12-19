@@ -115,6 +115,25 @@ Set `USE_HALL_RPM 1` and `HALL_PULSES_PER_REV` to the number of slots in your di
 - **Backward:** the app can run the motor backward or alternate direction (the therapist's plan). The motor always ramps to a stop and pauses 1 s before reversing. Calibrate `LEVEL_PULSE_REV_US` in `config.h` with the motor unloaded, the same way as the forward levels (start at 1400 / 1385 / 1375). Some car ESCs only reverse after a stop at neutral, which this pause gives them. For a one-way ESC set `ESC_REVERSIBLE 0`.
 - **Limits on the machine:** the app sends the plan's maximum speed and timer length; the ESP32 stores them (they survive power-off) and applies them to the IR remote and keypad too. The LCD shows `Max level 2 / Set by therapist` when a higher key is pressed, and `Enter 1 to 10` for a longer timer. The serial log shows `[limits] max level 2, keypad timer up to 10 min`.
 
+### Updates over Wi-Fi (firmware 0.10)
+
+Once a machine runs firmware 0.10, it never needs the laptop again:
+
+1. On the phone, with internet: open the website → Settings → Machine setup → download
+   `motionx-app.bin` and `motionx-firmware.bin`.
+2. Connect the phone to the `MOTION-X` Wi-Fi, open `http://192.168.4.1` → Settings → Machine setup.
+3. Choose both files → **Upload to the machine**. The app is installed first, then the firmware;
+   the machine restarts (about 20 s) and the app reconnects.
+
+If an upload stops halfway, the old firmware keeps running (OTA uses the spare slot), and the page
+`http://192.168.4.1/update` (built into the firmware) works even without the app files.
+
+**Making a release** (maintainers): `npm run build:machine` builds the device app, compiles the
+firmware with `arduino-cli` (ESP32 core 3.3.13, the four libraries), packs the LittleFS image with
+`mklittlefs` and writes `public/machine/` with `latest.json` (versions, sizes, SHA-256). Commit it;
+the website serves the files. Set `ARDUINO_CLI`, `ARDUINO_CONFIG` and `MKLITTLEFS` if the tools are
+not on the PATH.
+
 ## Quickest: one command (Windows)
 
 Close the Arduino IDE, plug in the ESP32 (motor disconnected), open PowerShell and run:
@@ -227,6 +246,13 @@ Not a medical device. Prototype. Use under supervision.
 If you see `[fs] LittleFS not found`, upload the web app (step 2).
 
 ## 4. Calibrate
+
+**From the app (firmware 0.10, recommended):** Settings → Machine setup → Calibrate speeds. With the
+motor unloaded, the app turns it very slowly until you tap "It is turning now", then you set
+Gentle / Steady / Brisk by feel, forward and backward. The values are stored on the ESP32 (they
+survive power-off and updates) and used by the app, the IR remote and the keypad. "Restore factory
+speeds" goes back to `config.h`. The serial log shows `[cal] calibrated: fwd 1590/1605/1615 start +55 ...`
+at boot. The manual steps below are only needed without the app.
 
 **ESC throttle range** (once, per the ESC manual): many ESCs learn min/max by powering up with full throttle then dropping to minimum. Do this with a servo tester or the ESC's own procedure, motor unloaded. The firmware itself never sends more than `ESC_MAX_US_LIMIT`.
 

@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 
-export type Route = 'home' | 'device' | 'history' | 'settings' | 'setup' | 'live' | 'done' | 'report' | 'guide' | 'import' | 'summary' | 'programs' | 'program';
-export const ROUTES: readonly Route[] = ['home', 'device', 'history', 'settings', 'setup', 'live', 'done', 'report', 'guide', 'import', 'summary', 'programs', 'program'];
+export type Route = 'home' | 'device' | 'history' | 'settings' | 'setup' | 'live' | 'done' | 'report' | 'guide' | 'import' | 'summary' | 'programs' | 'program' | 'machine' | 'calibrate';
+export const ROUTES: readonly Route[] = ['home', 'device', 'history', 'settings', 'setup', 'live', 'done', 'report', 'guide', 'import', 'summary', 'programs', 'program', 'machine', 'calibrate'];
 
 /** Which bottom tab is highlighted for each route. */
 export const TAB_FOR: Record<Route, Route> = {
@@ -18,6 +18,8 @@ export const TAB_FOR: Record<Route, Route> = {
   summary: 'history',
   programs: 'home',
   program: 'home',
+  machine: 'settings',
+  calibrate: 'settings',
 };
 
 /** "#/report/abc" → { route: 'report', param: 'abc' } */

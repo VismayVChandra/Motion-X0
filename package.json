@@ -8,6 +8,7 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "build:device": "tsc --noEmit && node scripts/build-device.mjs",
+    "build:machine": "tsc --noEmit && node scripts/build-machine-release.mjs",
     "size": "node scripts/check-size.mjs",
     "preview": "vite preview --host",
     "test": "vitest run",

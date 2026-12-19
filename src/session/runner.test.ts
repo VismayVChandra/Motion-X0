@@ -232,6 +232,11 @@ describe('SessionRunner with a device that is still arming', () => {
       batteryV: null,
       batteryPct: null,
       batteryLow: false,
+      fw: null,
+      reversible: true,
+      calActive: false,
+      calUs: null,
+      calib: null,
     });
     const fake = {
       state,

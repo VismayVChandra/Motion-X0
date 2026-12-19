@@ -144,6 +144,18 @@ export function Settings() {
           )}
           {!addrError && <OpenDeviceApp />}
         </div>
+        <a class="set-row list-link" href={hrefFor('machine')}>
+          <div class="set-left">
+            <span class="set-ic">
+              <Icon name="wrench" />
+            </span>
+            <div>
+              <strong>{t('machine.title')}</strong>
+              <span class="desc">{t('machine.settingsDesc')}</span>
+            </div>
+          </div>
+          <Icon name="chevronRight" />
+        </a>
       </section>
 
       <section class="card" style={{ gap: 0 }} aria-label={t('settings.display')}>

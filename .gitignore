@@ -7,3 +7,4 @@ coverage/
 dist-device/
 firmware/.pio/
 firmware/motionx/build/
+firmware/build/
