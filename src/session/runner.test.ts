@@ -229,6 +229,9 @@ describe('SessionRunner with a device that is still arming', () => {
       dir: 'fwd',
       targetDir: 'fwd',
       maxLevel: 3,
+      batteryV: null,
+      batteryPct: null,
+      batteryLow: false,
     });
     const fake = {
       state,

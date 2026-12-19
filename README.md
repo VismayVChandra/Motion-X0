@@ -23,7 +23,8 @@ The ESP32 runs its own Wi-Fi hotspot (`MOTION-X`) and serves the app at `http://
 
 - **Device control:** connect with auto-reconnect, start/stop, speed levels 1–3 with gentle ramps, live rpm/current.
 - **On the machine:** IR remote, plus an optional 16x2 LCD and 4x4 keypad with a session timer, so it works without a phone. The plan's speed limit and timer length are stored on the ESP32 and apply to the remote and keypad too.
-- **Safety:** emergency Stop on every screen, 500 ms heartbeat, "Connection lost: motor stopped", firmware-side ramping, timeout and e-stop latch.
+- **Safety:** emergency Stop on every screen, 500 ms heartbeat, "Connection lost: motor stopped", firmware-side ramping, timeout and e-stop latch, low-battery cut-off and jam stop (with the optional battery monitor and speed sensor).
+- **Battery and speed:** battery % in the app and on the LCD, speed compensation so each level keeps its speed from a full to a low battery, real pedal rpm from a slotted or hall sensor.
 - **Sessions:** duration, level and pattern (constant, warm-up/hold/cool-down, intervals); countdown ring, cycle count; comfort check (1–10) with advice at 7+; every session saved.
 - **Therapist:** personalised plan per patient: level, duration or sets with rest (motor stopped), pattern, sessions per day, maximum speed, what the patient may change, personal comfort limit, exercise days, automatic weekly progression (only when comfort is good), pain check before sessions, direction (forward, backward or alternating); send the plan to the patient's phone by QR code; adherence, comfort trend, high scores to review.
 - **Progress:** minutes per day, weekly adherence, comfort trend charts (hand-rolled SVG), streaks.

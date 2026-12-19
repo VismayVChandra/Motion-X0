@@ -78,6 +78,38 @@ The firmware keeps the timer, so the motor stops on time even with no phone. The
 
 Turn either part off in `config.h` with `USE_LCD 0` or `USE_KEYPAD 0`; with nothing connected, the firmware simply finds no LCD and no key presses.
 
+### Battery and speed sensor (firmware 0.9)
+
+Both are off until you fit them (`USE_BATTERY`, `USE_HALL_RPM` in `config.h`).
+
+**Battery monitor** (two resistors). The app and LCD then show the charge, and the machine protects the LiPo:
+
+```
+Battery + ── 100 kΩ ──┬── GPIO 34
+                      │
+                    27 kΩ
+                      │
+Battery − ────────────┴── ESP32 GND
+```
+
+1. Set `USE_BATTERY 1` and flash.
+2. Compare the voltage the app shows (Device screen, Battery tile) with a multimeter on the battery. If they differ, set `BATTERY_CAL` (for example `1.03` if the app reads 3 % low).
+3. `BATTERY_CELLS 3` for a 3S (11.1 V) LiPo. Below 3.5 V per cell the app and LCD say *Battery low*; below 3.3 V per cell for 3 s the motor stops (fault `battery_low`) and stays off until the pack is charged.
+
+**Speed compensation** (`BATTERY_COMPENSATE 1`, needs the battery monitor): a full pack makes the motor faster. The firmware scales the pulse above the ESC's dead zone by `BATTERY_REF_V / battery voltage`, so each level keeps its speed.
+- `BATTERY_REF_V`: the voltage at which your `LEVEL_PULSE_US` give the speeds you like (11.1 V by default).
+- `ESC_DEADBAND_US`: how far above 1500 µs the motor starts turning. 65 µs fits what we measured (level 3 at 7 V ≈ level 1 at 12 V). To check: with the motor unloaded, raise level 1's pulse from 1500 µs in small steps until it just turns; the dead zone is that pulse minus 1500.
+
+**Speed sensor** (LM393 slotted sensor + a slotted disc on the crank, or a hall sensor + magnet):
+
+| Sensor pin | ESP32 |
+|---|---|
+| VCC | **3.3V** (not 5 V: its output would then exceed the ESP32's 3.3 V) |
+| GND | GND |
+| DO (OUT) | GPIO 27 |
+
+Set `USE_HALL_RPM 1` and `HALL_PULSES_PER_REV` to the number of slots in your disc. The app then shows real pedal rpm and counts real cycles. With the sensor fitted, the **jam stop** works too: if the motor is driven but the crank does not turn for 3 s, the output is cut at once (fault `stalled`, LCD `Motor blocked!`). A deliberate speed key, or *Checked: allow starting again* in the app, clears it.
+
 ### Backward and limits (firmware 0.8)
 
 - **Backward:** the app can run the motor backward or alternate direction (the therapist's plan). The motor always ramps to a stop and pauses 1 s before reversing. Calibrate `LEVEL_PULSE_REV_US` in `config.h` with the motor unloaded, the same way as the forward levels (start at 1400 / 1385 / 1375). Some car ESCs only reverse after a stop at neutral, which this pause gives them. For a one-way ESC set `ESC_REVERSIBLE 0`.
@@ -181,7 +213,7 @@ pio device monitor
 ## 3. First boot: what the serial log should say (115200 baud)
 
 ```
-MOTION-X firmware 0.8.0
+MOTION-X firmware 0.9.0
 Not a medical device. Prototype. Use under supervision.
 [esc] arming: holding 1500 us for 4000 ms
 [limits] max level 3, keypad timer up to 60 min

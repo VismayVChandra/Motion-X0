@@ -6,12 +6,19 @@ describe('parseDeviceMessage', () => {
     const s = parseDeviceMessage(
       '{"type":"state","v":1,"level":1,"target_level":2,"running":true,"rpm":18.5,"current":0.9,"fault":null,"source":"app"}',
     );
-    expect(s).toEqual({ level: 1, targetLevel: 2, running: true, rpm: 18.5, current: 0.9, fault: null, source: 'app', dir: 'fwd', targetDir: 'fwd', maxLevel: 3 });
+    expect(s).toEqual({ level: 1, targetLevel: 2, running: true, rpm: 18.5, current: 0.9, fault: null, source: 'app', dir: 'fwd', targetDir: 'fwd', maxLevel: 3, batteryV: null, batteryPct: null, batteryLow: false });
   });
 
   it('accepts the minimal brief format (no v, target_level, source)', () => {
     const s = parseDeviceMessage('{"type":"state","level":2,"running":true,"rpm":null,"current":null,"fault":null}');
-    expect(s).toEqual({ level: 2, targetLevel: 2, running: true, rpm: null, current: null, fault: null, source: 'none', dir: 'fwd', targetDir: 'fwd', maxLevel: 3 });
+    expect(s).toEqual({ level: 2, targetLevel: 2, running: true, rpm: null, current: null, fault: null, source: 'none', dir: 'fwd', targetDir: 'fwd', maxLevel: 3, batteryV: null, batteryPct: null, batteryLow: false });
+  });
+
+  it('reads the battery (Wave 10 firmware)', () => {
+    const s = parseDeviceMessage(
+      '{"type":"state","level":0,"running":false,"rpm":null,"current":null,"fault":"battery_low","battery_v":9.8,"battery_pct":0,"battery_low":true}',
+    );
+    expect(s).toMatchObject({ batteryV: 9.8, batteryPct: 0, batteryLow: true, fault: 'battery_low' });
   });
 
   it('reads direction and the machine limit (Wave 9 firmware)', () => {
@@ -84,7 +91,7 @@ describe('commands', () => {
 
 describe('encodeState', () => {
   it('produces snake_case wire format that parses back', () => {
-    const state = { level: 1, targetLevel: 3, running: true, rpm: 15, current: null, fault: null, source: 'ir', dir: 'rev', targetDir: 'rev', maxLevel: 2 } as const;
+    const state = { level: 1, targetLevel: 3, running: true, rpm: 15, current: null, fault: null, source: 'ir', dir: 'rev', targetDir: 'rev', maxLevel: 2, batteryV: 11.4, batteryPct: 62, batteryLow: false } as const;
     const wire = JSON.parse(encodeState(state));
     expect(wire).toMatchObject({ type: 'state', v: 1, target_level: 3 });
     expect(parseDeviceMessage(encodeState(state))).toEqual(state);

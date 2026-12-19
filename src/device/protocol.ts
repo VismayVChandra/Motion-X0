@@ -12,6 +12,22 @@ export const HEARTBEAT_TIMEOUT_MS = 2000;
 export const REVERSE_PAUSE_MS = 1000;
 export const LIMIT_MAX_MIN = 60;
 
+/** Battery rules shared with the firmware (config.h). */
+export const BATTERY_WARN_V_PER_CELL = 3.5;
+export const BATTERY_CUTOFF_V_PER_CELL = 3.3;
+
+/** LiPo charge estimate from resting voltage, the same table as the firmware. */
+export function batteryPercent(v: number, cells: number): number {
+  const V = [3.3, 3.6, 3.7, 3.75, 3.8, 3.85, 3.95, 4.1, 4.2];
+  const P = [0, 10, 25, 40, 55, 65, 80, 95, 100];
+  const c = v / cells;
+  if (c <= V[0]) return 0;
+  for (let i = 1; i < V.length; i++) {
+    if (c <= V[i]) return Math.round(P[i - 1] + ((P[i] - P[i - 1]) * (c - V[i - 1])) / (V[i] - V[i - 1]));
+  }
+  return 100;
+}
+
 export const isDirection = (v: unknown): v is Direction => v === 'fwd' || v === 'rev';
 const isMaxLevel = (v: unknown): v is 1 | 2 | 3 => v === 1 || v === 2 || v === 3;
 
@@ -105,6 +121,10 @@ export function parseDeviceMessage(raw: string): DeviceState | null {
     dir: isDirection(msg.dir) ? msg.dir : 'fwd',
     targetDir: isDirection(msg.target_dir) ? msg.target_dir : isDirection(msg.dir) ? msg.dir : 'fwd',
     maxLevel: isMaxLevel(msg.max_level) ? msg.max_level : 3,
+    batteryV: typeof msg.battery_v === 'number' && Number.isFinite(msg.battery_v) ? msg.battery_v : null,
+    batteryPct:
+      typeof msg.battery_pct === 'number' && msg.battery_pct >= 0 && msg.battery_pct <= 100 ? Math.round(msg.battery_pct) : null,
+    batteryLow: msg.battery_low === true,
   };
 }
 
@@ -123,5 +143,8 @@ export function encodeState(state: DeviceState): string {
     dir: state.dir,
     target_dir: state.targetDir,
     max_level: state.maxLevel,
+    battery_v: state.batteryV,
+    battery_pct: state.batteryPct,
+    battery_low: state.batteryLow,
   });
 }

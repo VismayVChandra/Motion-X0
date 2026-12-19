@@ -177,6 +177,16 @@ static void render(uint32_t now, char *l1, char *l2) {
     snprintf(l2, n, "Starting up...");
     return;
   }
+  if (motor.fault == FAULT_BATTERY) {
+    snprintf(l1, n, "Battery low:");
+    snprintf(l2, n, "Charge battery");
+    return;
+  }
+  if (motor.fault == FAULT_STALL) {
+    snprintf(l1, n, "Motor blocked!");
+    snprintf(l2, n, "Check, then 1-3");
+    return;
+  }
   if (msgUntilMs && (int32_t)(now - msgUntilMs) < 0) {
     snprintf(l1, n, "%s", msg1);
     snprintf(l2, n, "%s", msg2);
@@ -200,7 +210,8 @@ static void render(uint32_t now, char *l1, char *l2) {
   }
   if (mode == MODE_INFO) {
     snprintf(l1, n, "FW %s App %s", FW_VERSION, appClientCount() ? "On" : "Off");
-    if (rpmAvailable) snprintf(l2, n, "Speed: %.0f rpm", rpmValue);
+    if (batteryAvailable) snprintf(l2, n, "Batt %.1fV %u%%", batteryV, batteryPercent(batteryV));
+    else if (rpmAvailable) snprintf(l2, n, "Speed: %.0f rpm", rpmValue);
     else snprintf(l2, n, "No speed sensor");
     return;
   }
@@ -236,7 +247,8 @@ static void render(uint32_t now, char *l1, char *l2) {
     return;
   }
   snprintf(l1, n, "MOTION-X   Ready");
-  snprintf(l2, n, "1-3 Go  A Timer");
+  if (batteryLow) snprintf(l2, n, "Battery low!");
+  else snprintf(l2, n, "1-3 Go  A Timer");
 }
 
 // ---------------------------------------------------------------- Keypad hardware

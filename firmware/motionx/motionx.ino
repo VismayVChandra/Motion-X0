@@ -38,11 +38,11 @@
 Adafruit_INA219 ina219;
 #endif
 
-static const char *FW_VERSION = "0.8.0";
+static const char *FW_VERSION = "0.9.0";
 
 // ---------------------------------------------------------------- Motor state (loop task only)
 enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR, SRC_KEYPAD };
-enum Fault : uint8_t { FAULT_NONE, FAULT_ESTOP, FAULT_HEARTBEAT, FAULT_NOT_ARMED };
+enum Fault : uint8_t { FAULT_NONE, FAULT_ESTOP, FAULT_HEARTBEAT, FAULT_NOT_ARMED, FAULT_BATTERY, FAULT_STALL };
 
 struct Motor {
   float output = 0.0f;          // 0..1 (0 = ESC_STOP_US), in the current direction
@@ -76,7 +76,13 @@ static QueueHandle_t cmdQueue;
 #if USE_HALL_RPM
 static volatile uint32_t hallPulses = 0;
 static volatile uint32_t hallLastUs = 0;
+static volatile uint32_t hallLastPulseMs = 0;  // for the jam stop
 #endif
+static float batteryV = 0;            // filtered pack voltage
+static bool batteryAvailable = false;
+static bool batteryLow = false;       // below the warning level ("Battery low")
+static uint32_t batteryBelowSinceMs = 0;
+static uint32_t batteryOkSinceMs = 0;
 static float rpmValue = 0;
 static bool rpmAvailable = false;
 static float currentValue = 0;
@@ -130,7 +136,68 @@ static uint32_t outputToUs(float output, int8_t dir) {
   int lo = (int)scaled;
   if (lo >= 3) return table[3];
   float frac = scaled - lo;
-  return (uint32_t)((float)table[lo] + ((float)table[lo + 1] - (float)table[lo]) * frac + 0.5f);
+  float us = (float)table[lo] + ((float)table[lo + 1] - (float)table[lo]) * frac;
+#if USE_BATTERY && BATTERY_COMPENSATE
+  // Same speed at any charge: scale the part of the pulse above the ESC's dead zone by
+  // reference / actual voltage (a full pack gets a smaller pulse, a low one a larger pulse).
+  if (batteryAvailable && batteryV > 5.0f) {
+    float k = BATTERY_REF_V / batteryV;
+    if (k < 0.6f) k = 0.6f;
+    if (k > 1.6f) k = 1.6f;
+    const float off = us - (float)ESC_STOP_US;
+    const float mag = fabsf(off);
+    if (mag > ESC_DEADBAND_US) {
+      const float scaledMag = ESC_DEADBAND_US + (mag - ESC_DEADBAND_US) * k;
+      us = (float)ESC_STOP_US + (off > 0 ? scaledMag : -scaledMag);
+    }
+  }
+#endif
+  return (uint32_t)(us + 0.5f);  // escWriteUs still applies the hard floor and ceiling
+}
+
+/** LiPo charge estimate (resting voltage per cell -> %). */
+static uint8_t batteryPercent(float v) {
+  static const float V[] = {3.30f, 3.60f, 3.70f, 3.75f, 3.80f, 3.85f, 3.95f, 4.10f, 4.20f};
+  static const uint8_t P[] = {0, 10, 25, 40, 55, 65, 80, 95, 100};
+  const float c = v / BATTERY_CELLS;
+  if (c <= V[0]) return 0;
+  for (int i = 1; i < 9; i++) {
+    if (c <= V[i]) return (uint8_t)(P[i - 1] + (P[i] - P[i - 1]) * (c - V[i - 1]) / (V[i] - V[i - 1]) + 0.5f);
+  }
+  return 100;
+}
+
+/**
+ * Battery rules, called with each new (filtered) reading. Below the warning level: "Battery low".
+ * Below the cut-off for BATTERY_CUTOFF_MS: the motor stops (fault "battery_low", speed commands
+ * refused). Clears once the pack is back above the warning level for 5 s with the motor stopped.
+ */
+static void batteryStep(float v, uint32_t now) {
+  batteryV = v;
+  batteryAvailable = true;
+  batteryLow = v < BATTERY_WARN_V_PER_CELL * BATTERY_CELLS;
+  if (v < BATTERY_CUTOFF_V_PER_CELL * BATTERY_CELLS) {
+    if (!batteryBelowSinceMs) batteryBelowSinceMs = now ? now : 1;
+    if (now - batteryBelowSinceMs >= BATTERY_CUTOFF_MS && motor.fault != FAULT_BATTERY &&
+        motor.fault != FAULT_ESTOP) {
+      motor.target = 0;
+      motor.fault = FAULT_BATTERY;
+      Serial.printf("[battery] %.1f V: below cut-off, stopping to protect the battery\n", v);
+    }
+  } else {
+    batteryBelowSinceMs = 0;
+  }
+  if (motor.fault == FAULT_BATTERY) {
+    if (!batteryLow && motor.output <= 0.0005f) {
+      if (!batteryOkSinceMs) batteryOkSinceMs = now ? now : 1;
+      if (now - batteryOkSinceMs >= 5000) {
+        motor.fault = FAULT_NONE;
+        Serial.println(F("[battery] recovered"));
+      }
+    } else {
+      batteryOkSinceMs = 0;
+    }
+  }
 }
 
 /** Store the limits so they apply after a power cycle too (only written when they change). */
@@ -171,7 +238,7 @@ static void applyCommand(const Cmd &c, Source from) {
       motor.target = 0;           // stop always wins, from any source
       break;
     case CMD_RESET:
-      if (!motorRunning() && (motor.fault == FAULT_ESTOP || motor.fault == FAULT_HEARTBEAT)) {
+      if (!motorRunning() && (motor.fault == FAULT_ESTOP || motor.fault == FAULT_HEARTBEAT || motor.fault == FAULT_STALL)) {
         motor.fault = FAULT_NONE;
         Serial.println(F("[motor] fault reset"));
       }
@@ -181,7 +248,9 @@ static void applyCommand(const Cmd &c, Source from) {
         motor.target = 0;
         break;
       }
-      if (motor.fault == FAULT_ESTOP || motor.fault == FAULT_NOT_ARMED) break;  // latched / not ready
+      if (motor.fault == FAULT_ESTOP || motor.fault == FAULT_NOT_ARMED || motor.fault == FAULT_BATTERY) break;  // latched / not ready / battery too low
+      // After a jam stop, a deliberate new speed request (someone checked the machine) clears it.
+      if (motor.fault == FAULT_STALL) motor.fault = FAULT_NONE;
       // A deliberate new speed request (app back online, or the IR remote at the machine)
       // clears a heartbeat timeout. The e-stop latch above is never cleared this way.
       if (motor.fault == FAULT_HEARTBEAT) motor.fault = FAULT_NONE;
@@ -222,6 +291,24 @@ static void motorStep(uint32_t dtMs) {
     Serial.println(F("[motor] heartbeat timeout -> stopping"));
   }
 
+#if USE_HALL_RPM && STALL_STOP
+  // Jam stop: driven above a third of full output, but no crank pulses for STALL_TIMEOUT_MS.
+  static uint32_t drivenSinceMs = 0;
+  if (motor.output > 0.3f && motor.fault == FAULT_NONE) {
+    if (!drivenSinceMs) drivenSinceMs = now ? now : 1;
+    const uint32_t lastPulse = hallLastPulseMs > drivenSinceMs ? hallLastPulseMs : drivenSinceMs;
+    if (now - lastPulse > STALL_TIMEOUT_MS) {
+      motor.output = 0;  // cut at once: something may be caught
+      motor.target = 0;
+      motor.fault = FAULT_STALL;
+      escWriteUs(ESC_STOP_US);
+      Serial.println(F("[motor] JAM: driven but not turning -> stopped"));
+    }
+  } else {
+    drivenSinceMs = 0;
+  }
+#endif
+
   float goal = motor.target / 3.0f;
   // Reversing: ramp down to zero, stay stopped REVERSE_PAUSE_MS, then turn the other way.
   if (motor.targetDir != motor.dir) {
@@ -252,6 +339,8 @@ static const char *faultName(Fault f) {
     case FAULT_ESTOP: return "estop";
     case FAULT_HEARTBEAT: return "heartbeat_timeout";
     case FAULT_NOT_ARMED: return "esc_not_armed";
+    case FAULT_BATTERY: return "battery_low";
+    case FAULT_STALL: return "stalled";
     default: return nullptr;
   }
 }
@@ -278,6 +367,14 @@ static String stateJson() {
   doc["dir"] = motor.dir > 0 ? "fwd" : "rev";
   doc["target_dir"] = motor.targetDir > 0 ? "fwd" : "rev";
   doc["max_level"] = motor.maxLevel;
+  if (batteryAvailable) {
+    doc["battery_v"] = roundf(batteryV * 10) / 10;
+    doc["battery_pct"] = batteryPercent(batteryV);
+    doc["battery_low"] = batteryLow;
+  } else {
+    doc["battery_v"] = nullptr;
+    doc["battery_pct"] = nullptr;
+  }
   String out;
   serializeJson(doc, out);
   return out;
@@ -287,7 +384,7 @@ static String stateJson() {
 static uint32_t stateKey() {
   return (uint32_t)reachedLevel() | ((uint32_t)motor.target << 4) | ((uint32_t)motorRunning() << 8) |
          ((uint32_t)motor.fault << 12) | ((uint32_t)motor.source << 16) | ((uint32_t)(motor.dir > 0) << 20) |
-         ((uint32_t)(motor.targetDir > 0) << 21) | ((uint32_t)motor.maxLevel << 22);
+         ((uint32_t)(motor.targetDir > 0) << 21) | ((uint32_t)motor.maxLevel << 22) | ((uint32_t)batteryLow << 24);
 }
 
 static void broadcastState() {
@@ -388,6 +485,7 @@ static void IRAM_ATTR onHallPulse() {
   if (now - hallLastUs >= HALL_DEBOUNCE_US) {
     hallPulses++;
     hallLastUs = now;
+    hallLastPulseMs = millis();
   }
 }
 #endif
@@ -406,6 +504,12 @@ static void updateTelemetry(uint32_t dtMs) {
 #endif
 #if USE_INA219
   if (currentAvailable) currentValue = fabsf(ina219.getCurrent_mA()) / 1000.0f;
+#endif
+#if USE_BATTERY
+  uint32_t mv = 0;
+  for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(PIN_BATTERY);  // calibrated ADC
+  const float v = (mv / 16.0f / 1000.0f) * BATTERY_DIVIDER * BATTERY_CAL;
+  batteryStep(batteryAvailable ? batteryV * 0.7f + v * 0.3f : v, millis());  // light smoothing
 #endif
 }
 
@@ -452,6 +556,11 @@ void setup() {
 #if USE_INA219
   currentAvailable = ina219.begin();
   Serial.printf("[telemetry] INA219 %s\n", currentAvailable ? "found" : "NOT found (current = null)");
+#endif
+
+#if USE_BATTERY
+  analogSetPinAttenuation(PIN_BATTERY, ADC_11db);
+  Serial.println(F("[battery] monitoring enabled"));
 #endif
 
   // 3) IR receiver.

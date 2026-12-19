@@ -119,6 +119,16 @@ export class SimDevice implements DeviceClient {
   }
 
   /** Simulate a key press on the IR remote (0 = stop, 1..3 = level). */
+  /** Demo tools: battery voltage (9.6 V shows the low-battery stop; 12.1 V is a healthy pack). */
+  setBatteryV(v: number): void {
+    this.model.setBatteryV(v, Date.now());
+  }
+
+  /** Demo tools: block the crank to show the jam stop. */
+  simulateJam(): void {
+    this.model.simulateJam(Date.now());
+  }
+
   pressIr(level: Level): void {
     this.model.command(level === 0 ? { cmd: 'stop' } : { cmd: 'set_speed', level }, Date.now(), 'ir');
     this.deviceTick(true);

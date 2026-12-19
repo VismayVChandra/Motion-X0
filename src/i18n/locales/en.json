@@ -183,7 +183,12 @@
     "noSensor": "no sensor",
     "readyTitle": "The machine is getting ready",
     "readyText": "The motor controller is starting up (about 3 seconds). Start will be available in a moment.",
-    "faultText": "The machine reports \"{code}\". Controls are paused until it clears."
+    "faultText": "The machine reports \"{code}\". Controls are paused until it clears.",
+    "fault_battery_low": "Battery too low: the motor stopped",
+    "fault_battery_lowText": "This protects the battery. Charge it (or fit a charged one); the machine is ready again a few seconds later.",
+    "fault_stalled": "Motor blocked: stopped for safety",
+    "fault_stalledText": "The motor was driven but the pedal did not turn. Check that nothing is caught and the patient is comfortable before starting again.",
+    "stalledReset": "Checked: allow starting again"
   },
   "demo": {
     "title": "Demo tools",
@@ -192,7 +197,14 @@
     "dropDesc": "Messages stop both ways. The machine stops itself after 2 s.",
     "ir": "IR remote",
     "irDesc": "0 = stop, 1–3 = speed level. Works without the app’s heartbeat.",
-    "irKey": "Remote key {n}"
+    "irKey": "Remote key {n}",
+    "battery": "Battery",
+    "batteryDesc": "Below 9.9 V for 3 s the machine stops to protect the battery.",
+    "batteryLow": "Battery low (9.6 V)",
+    "batteryFull": "Charged (12.1 V)",
+    "jam": "Jam stop",
+    "jamDesc": "With a speed sensor, the machine cuts the motor if the pedal stops turning.",
+    "jamButton": "Simulate a jam"
   },
   "lost": {
     "title": "Connection lost: motor stopped",
@@ -614,5 +626,9 @@
     "replaces": "This replaces the current plan. Session history is kept.",
     "replacesOther": "This replaces the plan for {name}. Session history is kept.",
     "use": "Use this plan"
+  },
+  "battery": {
+    "aria": "Battery {n} percent",
+    "label": "Battery"
   }
 }

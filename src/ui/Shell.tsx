@@ -50,6 +50,19 @@ export function StatusBadge() {
   );
 }
 
+/** Battery charge from the machine, when a battery monitor is fitted. */
+export function BatteryChip() {
+  const st = device.state.value;
+  if (device.link.value !== 'connected' || !st || st.batteryPct === null) return null;
+  const low = st.batteryLow || st.fault === 'battery_low';
+  return (
+    <span class={`badge ${low ? 'danger' : 'neutral'}`} role="status" aria-label={t('battery.aria', { n: st.batteryPct })}>
+      <Icon name="battery" />
+      {st.batteryPct}%
+    </span>
+  );
+}
+
 /** Pinned above the tab bar on every screen while the motor is (or was last seen) active. */
 export function EStopBar() {
   if (!device.active.value) return null;
@@ -88,6 +101,7 @@ export function Topbar() {
         </span>
       </a>
       <div class="topbar-right">
+        <BatteryChip />
         <StatusBadge />
         <button
           type="button"

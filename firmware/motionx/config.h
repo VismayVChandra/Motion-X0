@@ -73,11 +73,38 @@ static const uint16_t LEVEL_PULSE_REV_US[4] = {
 
 // ---------------------------------------------------------------- Optional telemetry
 // Set to 1 only when the sensor is fitted. When 0 the app receives "null" and estimates.
+// Speed sensor: a hall sensor + magnet, or the LM393 slotted optical sensor (FC-33) with a
+// slotted disc on the crank. Power the LM393 board from 3.3 V (its output must not exceed 3.3 V).
 #ifndef USE_HALL_RPM
 #define USE_HALL_RPM   0
 #endif
-#define HALL_PULSES_PER_REV 1       // magnets on the crank
+#define HALL_PULSES_PER_REV 1       // magnets on the crank, or slots in the disc
 #define HALL_DEBOUNCE_US   2000     // ignore pulses closer than this (bounce / noise)
+// Jam stop (needs the speed sensor): the motor is driven but the crank does not turn for this
+// long -> output cut at once, fault "stalled". A deliberate speed key or the app clears it.
+#define STALL_STOP         1
+#define STALL_TIMEOUT_MS   3000
+
+// ---------------------------------------------------------------- Battery (optional)
+// Fit a divider: battery + -- 100k --+-- 27k -- battery - (ESP32 GND), the middle to PIN_BATTERY.
+// 12.6 V (full 3S) gives 2.68 V at the pin, inside the ESP32's 3.3 V.
+#ifndef USE_BATTERY
+#define USE_BATTERY    0
+#endif
+#define PIN_BATTERY    34           // ADC1 pin (ADC2 pins do not work while Wi-Fi is on)
+#define BATTERY_DIVIDER ((100.0f + 27.0f) / 27.0f)
+#define BATTERY_CAL    1.00f        // multiply to match a multimeter (e.g. 1.03 if the app reads 3 % low)
+#define BATTERY_CELLS  3            // 3 = 3S LiPo (11.1 V)
+#define BATTERY_WARN_V_PER_CELL    3.50f   // "Battery low" on the LCD and in the app
+#define BATTERY_CUTOFF_V_PER_CELL  3.30f   // the motor stops (fault "battery_low") to protect the LiPo
+#define BATTERY_CUTOFF_MS          3000    // must stay below the cut-off this long (load sag is brief)
+
+// Speed compensation: keep each level's speed the same from a full to a low battery.
+// The ESC passes a share of the battery voltage, so a full pack runs faster. The pulse above the
+// ESC's dead zone is scaled by BATTERY_REF_V / battery voltage (limited to x0.6 .. x1.6).
+#define BATTERY_COMPENSATE 1
+#define BATTERY_REF_V      11.1f    // battery voltage at which LEVEL_PULSE_US give the speeds you want
+#define ESC_DEADBAND_US    65       // pulse above stop where the motor just starts turning (calibrate)
 
 #ifndef USE_INA219
 #define USE_INA219     0            // needs the "Adafruit INA219" library when enabled
