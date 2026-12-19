@@ -30,11 +30,20 @@ export interface Settings {
   caregiverPhone: string;
 }
 
+/**
+ * The machine's own copy of the app talks to the machine it was opened from: http://192.168.4.1 on
+ * the MOTION-X Wi-Fi, or the machine's address on a home Wi-Fi / phone hotspot it joined.
+ */
+function servedDeviceUrl(): string {
+  if (import.meta.env.VITE_DEVICE_BUILD !== '1' || typeof location === 'undefined') return DEFAULT_DEVICE_URL;
+  return location.protocol === 'http:' && location.host ? `ws://${location.host}/ws` : DEFAULT_DEVICE_URL;
+}
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   theme: 'system',
   // Device build (served by the ESP32) starts in real mode; web/dev builds start in Demo mode.
   demoMode: import.meta.env.VITE_DEVICE_BUILD !== '1',
-  deviceUrl: DEFAULT_DEVICE_URL,
+  deviceUrl: servedDeviceUrl(),
   role: 'patient',
   language: 'en',
   simpleMode: false,

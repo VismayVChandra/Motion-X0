@@ -140,6 +140,29 @@ is cancelled.
 The website publishes the files at `/machine/motionx-firmware.bin`, `/machine/motionx-app.bin`
 and `/machine/latest.json` (built with `npm run build:machine`).
 
+## Home Wi-Fi / phone hotspot (firmware 0.11)
+
+On the MOTION-X access point a phone has no internet: the firmware answers the phones' "is there
+internet?" checks with yes on purpose, because otherwise Android sends everything, 192.168.4.1
+included, over mobile data and the machine becomes unreachable. To keep the phone online, the
+machine can also join another network (the phone's own hotspot, or a home router). The access
+point always stays on.
+
+| Request | Meaning |
+|---|---|
+| `GET /api/wifi` | `{"saved":"Vismay phone"\|null,"status":"off"\|"connecting"\|"waiting"\|"connected","ip":"10.71.153.37"\|null,"rssi":-50,"host":"motionx.local","ap_ip":"192.168.4.1"}` |
+| `GET /api/wifi/scan` | `{"scanning":true}` until done, then `{"scanning":false,"networks":[{"ssid":"..","rssi":-50,"open":false}]}`. 409 while the motor runs. |
+| `POST /api/wifi` | Form fields `ssid` (1–32) and `pass` (empty or 8–63). Saved in NVS; the machine joins. 409 while the motor runs. |
+| `POST /api/wifi/retry` | Try to join now. |
+| `POST /api/wifi/forget` | Remove the saved network. |
+
+Joining moves the radio to that network's channel, which briefly drops phones on MOTION-X. So the
+firmware only tries while the motor is stopped, turns the radio's own reconnecting off, gives up
+an attempt after 15 s, and retries automatically (20 s, doubling to 5 min) only when no phone is
+on the MOTION-X access point. The machine's hostname is `motionx`; `http://motionx.local` works
+where the phone supports mDNS. The LCD's `B` pages show the joined network and the address. The
+app served by the machine talks to the machine it was opened from, whichever address that is.
+
 ## Nominal rpm per level
 
 Used for the simulator and as the cycle-count fallback when `rpm` is `null`. Calibrate on the real machine.

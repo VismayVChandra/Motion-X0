@@ -39,6 +39,7 @@ export function Machine() {
         <p class="muted">{t('machine.lead')}</p>
       </div>
       <SpeedsCard />
+      <WifiCard />
       <UpdateCard />
     </section>
   );
@@ -333,4 +334,216 @@ function errorText(code?: string): string {
     default:
       return t('machine.errOther', { code: code ?? '?' });
   }
+}
+
+// ---------------------------------------------------------------- Home Wi-Fi / phone hotspot
+
+interface WifiStatus {
+  saved: string | null;
+  status: 'off' | 'connecting' | 'waiting' | 'connected';
+  ip: string | null;
+  rssi?: number;
+  host?: string;
+}
+interface WifiNetwork {
+  ssid: string;
+  rssi: number;
+  open: boolean;
+}
+
+const postForm = (url: string, body: Record<string, string> = {}) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+
+/** Let the machine also join the phone's hotspot or a home Wi-Fi, so the phone keeps its internet. */
+function WifiCard() {
+  const s = settingsStore.settings.value;
+  const onMachine = !s.demoMode && isServedByDevice(s.deviceUrl);
+  return (
+    <section class="card" aria-labelledby="wifi-title">
+      <h2 id="wifi-title">{t('wifi.title')}</h2>
+      <p style={{ margin: 0 }}>{t('wifi.lead')}</p>
+      {onMachine ? (
+        <WifiSetup />
+      ) : (
+        <ol class="steps-list">
+          <li>{t('wifi.offStep1')}</li>
+          <li>{t('wifi.offStep2')}</li>
+          <li>{t('wifi.offStep3')}</li>
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function WifiSetup() {
+  const [status, setStatus] = useState<WifiStatus | null>(null);
+  const [nets, setNets] = useState<WifiNetwork[] | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [ssid, setSsid] = useState('');
+  const [pass, setPass] = useState('');
+  const [show, setShow] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [msg, setMsg] = useState<{ error: boolean; text: string } | null>(null);
+  const st = device.state.value;
+  const busy = !!st && (st.running || st.targetLevel > 0 || st.calActive);
+
+  const refresh = () =>
+    fetch('/api/wifi', { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<WifiStatus>) : null))
+      .then((j) => j && setStatus(j))
+      .catch(() => undefined);
+  useEffect(() => {
+    void refresh();
+    const id = setInterval(() => void refresh(), 3000);
+    return () => clearInterval(id);
+  }, []);
+
+  const scan = async () => {
+    setScanning(true);
+    setMsg(null);
+    for (let i = 0; i < 15; i++) {
+      const r = await fetch('/api/wifi/scan', { cache: 'no-store' }).catch(() => null);
+      if (!r) break;
+      const j = (await r.json().catch(() => ({}))) as { scanning?: boolean; networks?: WifiNetwork[]; error?: string };
+      if (r.status === 409) {
+        setMsg({ error: true, text: t('machine.stopFirst') });
+        break;
+      }
+      if (j.networks) {
+        setNets([...j.networks].sort((a, b) => b.rssi - a.rssi));
+        break;
+      }
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+    setScanning(false);
+  };
+  const save = async (e: Event) => {
+    e.preventDefault();
+    const name = ssid.trim();
+    if (!name || name.length > 32) return setMsg({ error: true, text: t('wifi.nameError') });
+    if (pass && (pass.length < 8 || pass.length > 63)) return setMsg({ error: true, text: t('wifi.passError') });
+    const r = await postForm('/api/wifi', { ssid: name, pass }).catch(() => null);
+    if (!r) return setMsg({ error: true, text: t('machine.errNetwork') });
+    if (r.status === 409) return setMsg({ error: true, text: t('machine.stopFirst') });
+    if (!r.ok) return setMsg({ error: true, text: t('wifi.passError') });
+    setMsg({ error: false, text: t('wifi.savedMsg', { name }) });
+    setEditing(false);
+    setPass('');
+    void refresh();
+  };
+  const forget = async () => {
+    if (!window.confirm(t('wifi.forgetConfirm', { name: status?.saved ?? '' }))) return;
+    await postForm('/api/wifi/forget').catch(() => null);
+    setMsg(null);
+    void refresh();
+  };
+  const retry = async () => {
+    const r = await postForm('/api/wifi/retry').catch(() => null);
+    if (r?.status === 409) setMsg({ error: true, text: t('machine.stopFirst') });
+    void refresh();
+  };
+
+  const url = status?.ip ? `http://${status.ip}/` : null;
+  const showForm = !status?.saved || editing;
+  return (
+    <div class="stack" style={{ gap: '12px' }}>
+      {status?.saved && (
+        <div class={status.status === 'connected' ? 'done-head' : 'card-tonal'} role="status">
+          <Icon name={status.status === 'connected' ? 'circleCheck' : status.status === 'waiting' ? 'wifiOff' : 'loader'} />
+          <span>
+            {status.status === 'connected'
+              ? t('wifi.connected', { name: status.saved, ip: status.ip ?? '' })
+              : status.status === 'connecting'
+                ? t('wifi.connecting', { name: status.saved })
+                : t('wifi.waiting', { name: status.saved })}
+          </span>
+        </div>
+      )}
+      {url && (
+        <>
+          <a class="btn btn-primary btn-lg btn-block" href={url}>
+            <Icon name="link" />
+            {t('wifi.openThere', { url: url.replace(/\/$/, '') })}
+          </a>
+          <p class="muted small" style={{ margin: 0 }}>
+            {t('wifi.howToUse', { url: url.replace(/\/$/, '') })}
+          </p>
+        </>
+      )}
+      {status?.status === 'waiting' && (
+        <button type="button" class="btn btn-secondary btn-block" disabled={busy} onClick={() => void retry()}>
+          <Icon name="rotateCw" />
+          {t('wifi.tryNow')}
+        </button>
+      )}
+      {showForm ? (
+        <form class="stack" style={{ gap: '10px' }} onSubmit={(e) => void save(e)} noValidate>
+          <p class="muted small" style={{ margin: 0 }}>
+            {t('wifi.hotspotTip')}
+          </p>
+          <button type="button" class="btn btn-secondary btn-block" disabled={scanning || busy} onClick={() => void scan()}>
+            <Icon name={scanning ? 'loader' : 'wifi'} />
+            {scanning ? t('wifi.scanning') : t('wifi.scan')}
+          </button>
+          {nets && (
+            <div class="list" role="radiogroup" aria-label={t('wifi.networks')}>
+              {nets.length === 0 && <div class="list-item muted">{t('wifi.none')}</div>}
+              {nets.map((n) => (
+                <button
+                  key={n.ssid}
+                  type="button"
+                  role="radio"
+                  aria-checked={ssid === n.ssid}
+                  class={`list-item list-link wifi-net${ssid === n.ssid ? ' on' : ''}`}
+                  onClick={() => setSsid(n.ssid)}
+                >
+                  <Icon name="wifi" />
+                  <span style={{ flex: 1, textAlign: 'left' }}>{n.ssid}</span>
+                  <span class="muted small">{n.open ? t('wifi.open') : n.rssi > -60 ? t('wifi.strong') : n.rssi > -75 ? t('wifi.ok') : t('wifi.weak')}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div class="field">
+            <label for="wifi-ssid">{t('wifi.name')}</label>
+            <input id="wifi-ssid" class="input" value={ssid} maxLength={32} autoComplete="off" spellcheck={false} onInput={(e) => setSsid(e.currentTarget.value)} />
+          </div>
+          <div class="field">
+            <label for="wifi-pass">{t('wifi.password')}</label>
+            {show ? (
+              <input id="wifi-pass" class="input" type="text" value={pass} maxLength={63} autoComplete="off" onInput={(e) => setPass(e.currentTarget.value)} />
+            ) : (
+              <input id="wifi-pass" class="input" type="password" value={pass} maxLength={63} autoComplete="off" onInput={(e) => setPass(e.currentTarget.value)} />
+            )}
+            <label class="check-row" style={{ fontSize: '15px', padding: '4px 0' }}>
+              <input type="checkbox" checked={show} onChange={(e) => setShow(e.currentTarget.checked)} />
+              <span>{t('wifi.showPassword')}</span>
+            </label>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" disabled={busy || !ssid.trim()}>
+            <Icon name="save" />
+            {t('wifi.save')}
+          </button>
+        </form>
+      ) : (
+        <div class="btn-pair">
+          <button type="button" class="btn btn-secondary" onClick={() => setEditing(true)}>
+            {t('wifi.change')}
+          </button>
+          <button type="button" class="btn btn-secondary" onClick={() => void forget()}>
+            <Icon name="trash" />
+            {t('wifi.forget')}
+          </button>
+        </div>
+      )}
+      {msg && (
+        <p class={msg.error ? 'field-error' : 'muted'} role={msg.error ? 'alert' : 'status'} style={{ margin: 0 }}>
+          {msg.text}
+        </p>
+      )}
+      <p class="muted small" style={{ margin: 0 }}>
+        {t('wifi.dataNote')}
+      </p>
+    </div>
+  );
 }

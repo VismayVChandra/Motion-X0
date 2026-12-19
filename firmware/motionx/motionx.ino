@@ -19,6 +19,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <DNSServer.h>
+#include <ESPmDNS.h>          // "motionx.local" on networks that support it
 #include <LittleFS.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
@@ -40,7 +41,7 @@
 Adafruit_INA219 ina219;
 #endif
 
-static const char *FW_VERSION = "0.10.0";
+static const char *FW_VERSION = "0.11.0";
 
 // ---------------------------------------------------------------- Motor state (loop task only)
 enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR, SRC_KEYPAD };
@@ -723,6 +724,201 @@ static void pollIr() {
   IrReceiver.resume();
 }
 
+static volatile bool motorIdle = true;  // written by loop(): stopped, not calibrating, not updating
+
+// ---------------------------------------------------------------- Home Wi-Fi / phone hotspot (optional)
+// The machine can also join another Wi-Fi (home router or the phone's own hotspot), so the phone
+// keeps its internet while it uses the machine. The MOTION-X access point always stays on.
+// Joining moves the radio to that network's channel, which briefly drops phones on MOTION-X, so
+// attempts are made only while the motor is stopped and the driver's own reconnecting is off.
+#define STA_TRY_MS    15000   // give up an attempt after this long
+#define STA_RETRY_MS  20000   // first retry after this long; doubles up to STA_RETRY_MAX_MS
+#define STA_RETRY_MAX_MS 300000
+static char staSsid[33] = "";
+static char staPass[65] = "";
+static bool staTrying = false;
+static uint32_t staTryStartMs = 0;
+static uint32_t staLastTryMs = 0;
+static bool staWasConnected = false;
+static uint32_t staRetryMs = STA_RETRY_MS;
+// Requests from the web server task, applied in loop().
+static volatile bool staSaveRequest = false, staForgetRequest = false, scanRequest = false, staRetryRequest = false;
+static char staNewSsid[33] = "", staNewPass[65] = "";
+
+static bool staConnected() { return staSsid[0] && WiFi.status() == WL_CONNECTED; }
+
+/** For the LCD: the joined network and the machine's address on it. */
+static bool homeWifiInfo(char *ssid, size_t n, char *ip, size_t m) {
+  if (!staConnected()) return false;
+  snprintf(ssid, n, "%s", staSsid);
+  snprintf(ip, m, "%s", WiFi.localIP().toString().c_str());
+  return true;
+}
+
+static void staBegin(uint32_t now) {
+  if (!staSsid[0]) return;
+  if (WiFi.getMode() != WIFI_AP_STA) WiFi.mode(WIFI_AP_STA);
+  WiFi.setAutoReconnect(false);
+  WiFi.begin(staSsid, staPass[0] ? staPass : nullptr);
+  staTrying = true;
+  staTryStartMs = now;
+  staLastTryMs = now;
+  Serial.printf("[wifi] joining \"%s\"...\n", staSsid);
+}
+
+/**
+ * `idle`: motor stopped, nothing updating. Automatic retries also wait until no phone is on the
+ * MOTION-X access point (someone using it would be disturbed); "Try now" in the app forces one.
+ */
+static void staStep(uint32_t now, bool idle) {
+  if (staForgetRequest) {
+    staForgetRequest = false;
+    staSsid[0] = staPass[0] = 0;
+    prefs.remove("sta_ssid");
+    prefs.remove("sta_pass");
+    WiFi.disconnect(false, true);
+    staTrying = staWasConnected = false;
+    Serial.println(F("[wifi] other network forgotten"));
+  }
+  if (staSaveRequest && idle) {
+    staSaveRequest = false;
+    snprintf(staSsid, sizeof staSsid, "%s", staNewSsid);
+    snprintf(staPass, sizeof staPass, "%s", staNewPass);
+    prefs.putString("sta_ssid", staSsid);
+    prefs.putString("sta_pass", staPass);
+    WiFi.disconnect(false, true);
+    staWasConnected = false;
+    staRetryMs = STA_RETRY_MS;
+    staBegin(now);
+  }
+  if (staRetryRequest && idle) {
+    staRetryRequest = false;
+    if (staSsid[0] && !staTrying && WiFi.status() != WL_CONNECTED) staBegin(now);
+  }
+  if (scanRequest && idle) {
+    scanRequest = false;
+    if (WiFi.getMode() != WIFI_AP_STA) WiFi.mode(WIFI_AP_STA);
+    WiFi.scanNetworks(true, false);
+  }
+  if (!staSsid[0]) return;
+  const bool up = WiFi.status() == WL_CONNECTED;
+  if (up) {
+    staTrying = false;
+    staRetryMs = STA_RETRY_MS;
+    if (!staWasConnected) {
+      staWasConnected = true;
+      Serial.printf("[wifi] joined \"%s\": open http://%s (or http://motionx.local)\n", staSsid, WiFi.localIP().toString().c_str());
+    }
+    return;
+  }
+  if (staWasConnected) {
+    staWasConnected = false;
+    Serial.printf("[wifi] lost \"%s\"\n", staSsid);
+  }
+  if (staTrying && now - staTryStartMs > STA_TRY_MS) {
+    WiFi.disconnect(false, false);  // stop searching: it disturbs the MOTION-X access point
+    staTrying = false;
+    staRetryMs = staRetryMs * 2 > STA_RETRY_MAX_MS ? STA_RETRY_MAX_MS : staRetryMs * 2;
+    Serial.println(F("[wifi] not found; will try again while the motor is stopped"));
+  }
+  if (!staTrying && idle && WiFi.softAPgetStationNum() == 0 && now - staLastTryMs > staRetryMs) staBegin(now);
+}
+
+static const char *staStatusName() {
+  if (!staSsid[0]) return "off";
+  if (WiFi.status() == WL_CONNECTED) return "connected";
+  return staTrying ? "connecting" : "waiting";
+}
+
+static void sendJson(AsyncWebServerRequest *r, int code, JsonDocument &doc) {
+  String out;
+  serializeJson(doc, out);
+  r->send(code, "application/json", out);
+}
+
+static void setupWifiApi() {
+  server.on("/api/wifi", HTTP_GET, [](AsyncWebServerRequest *r) {
+    JsonDocument doc;
+    if (staSsid[0]) doc["saved"] = staSsid;
+    else doc["saved"] = nullptr;
+    doc["status"] = staStatusName();
+    if (staConnected()) {
+      doc["ip"] = WiFi.localIP().toString();
+      doc["rssi"] = WiFi.RSSI();
+    } else doc["ip"] = nullptr;
+    doc["host"] = "motionx.local";
+    doc["ap_ip"] = WiFi.softAPIP().toString();
+    sendJson(r, 200, doc);
+  });
+  server.on("/api/wifi/scan", HTTP_GET, [](AsyncWebServerRequest *r) {
+    JsonDocument doc;
+    const int n = WiFi.scanComplete();
+    if (n == WIFI_SCAN_RUNNING || scanRequest) {
+      doc["scanning"] = true;
+    } else if (n < 0) {
+      if (!motorIdle) {
+        doc["error"] = "motor_running";
+        return sendJson(r, 409, doc);
+      }
+      scanRequest = true;  // loop() starts it
+      doc["scanning"] = true;
+    } else {
+      JsonArray list = doc["networks"].to<JsonArray>();
+      for (int i = 0; i < n && list.size() < 20; i++) {
+        const String name = WiFi.SSID(i);
+        if (!name.length()) continue;
+        bool dup = false;
+        for (JsonVariant v : list) dup = dup || name == v["ssid"].as<const char *>();
+        if (dup) continue;
+        JsonObject o = list.add<JsonObject>();
+        o["ssid"] = name;
+        o["rssi"] = WiFi.RSSI(i);
+        o["open"] = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+      }
+      WiFi.scanDelete();
+      doc["scanning"] = false;
+    }
+    sendJson(r, 200, doc);
+  });
+  server.on("/api/wifi", HTTP_POST, [](AsyncWebServerRequest *r) {
+    JsonDocument doc;
+    const String ssid = r->hasParam("ssid", true) ? r->getParam("ssid", true)->value() : "";
+    const String pass = r->hasParam("pass", true) ? r->getParam("pass", true)->value() : "";
+    if (ssid.length() < 1 || ssid.length() > 32 || (pass.length() > 0 && pass.length() < 8) || pass.length() > 63) {
+      doc["ok"] = false;
+      doc["error"] = "invalid";
+      return sendJson(r, 400, doc);
+    }
+    if (!motorIdle) {
+      doc["ok"] = false;
+      doc["error"] = "motor_running";
+      return sendJson(r, 409, doc);
+    }
+    snprintf(staNewSsid, sizeof staNewSsid, "%s", ssid.c_str());
+    snprintf(staNewPass, sizeof staNewPass, "%s", pass.c_str());
+    staSaveRequest = true;
+    doc["ok"] = true;
+    sendJson(r, 200, doc);
+  });
+  server.on("/api/wifi/retry", HTTP_POST, [](AsyncWebServerRequest *r) {
+    JsonDocument doc;
+    if (!motorIdle) {
+      doc["ok"] = false;
+      doc["error"] = "motor_running";
+      return sendJson(r, 409, doc);
+    }
+    staRetryRequest = true;
+    doc["ok"] = true;
+    sendJson(r, 200, doc);
+  });
+  server.on("/api/wifi/forget", HTTP_POST, [](AsyncWebServerRequest *r) {
+    staForgetRequest = true;
+    JsonDocument doc;
+    doc["ok"] = true;
+    sendJson(r, 200, doc);
+  });
+}
+
 // ---------------------------------------------------------------- On-machine panel (LCD + keypad)
 static uint32_t appClientCount() { return ws.count(); }
 #include "panel.h"
@@ -767,7 +963,6 @@ static void updateTelemetry(uint32_t dtMs) {
 // slot, so a failed upload leaves the old firmware running; the app image replaces LittleFS. The
 // motor must be stopped and stays stopped during the upload. /update is a page built into the
 // firmware, so it works even when the app files are missing or broken.
-static volatile bool motorIdle = true;        // written by loop(): stopped, not calibrating
 static volatile bool otaBusy = false;
 static volatile uint32_t otaLastDataMs = 0;
 static volatile uint32_t rebootAtMs = 0;
@@ -948,7 +1143,10 @@ void setup() {
   Serial.println(F("[wifi] starting radio..."));
   Serial.flush();
   delay(200);
-  WiFi.mode(WIFI_AP);
+  snprintf(staSsid, sizeof staSsid, "%s", prefs.getString("sta_ssid", "").c_str());
+  snprintf(staPass, sizeof staPass, "%s", prefs.getString("sta_pass", "").c_str());
+  WiFi.setHostname("motionx");  // shown in the phone hotspot's / router's list of devices
+  WiFi.mode(staSsid[0] ? WIFI_AP_STA : WIFI_AP);
   WiFi.setTxPower(AP_TX_POWER);
   WiFi.softAP(AP_SSID, AP_PASSWORD, AP_CHANNEL, 0, AP_MAX_CLIENTS);
   WiFi.setTxPower(AP_TX_POWER);
@@ -958,6 +1156,8 @@ void setup() {
 
   // Answer every DNS name with our IP so phones find the app.
   dns.start(53, "*", ip);
+  if (MDNS.begin("motionx")) MDNS.addService("http", "tcp", 80);
+  staBegin(millis());  // also join the saved home Wi-Fi / phone hotspot, if any
 
   // 5) Files + WebSocket.
   if (!LittleFS.begin(false)) {
@@ -988,6 +1188,7 @@ void setup() {
     r->send(200, "application/json", j);
   });
   server.on("/api/update", HTTP_POST, onUpdateDone, onUpdateUpload);
+  setupWifiApi();
 
   // Web app (files are stored gzipped: index.html.gz etc.; served with Content-Encoding: gzip).
   server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html").setCacheControl("no-cache");
@@ -1023,6 +1224,7 @@ void loop() {
 #endif
   panel::tick(now);
   updateStep(now);
+  staStep(now, motorIdle && !otaBusy);
   const uint32_t dt = now - lastStepMs;
   if (dt >= 10) {
     motorStep(dt);
