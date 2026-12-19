@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { hrefFor, navigate } from '../router';
 import { lastSessionId, runner } from '../session/instance';
+import { comfortLimit } from '../store/plan';
 import { isHighComfortScore, sessionStore } from '../store/sessions';
 import { Icon } from '../ui/Icon';
 import { duration } from '../ui/format';
@@ -24,7 +25,7 @@ export function SessionDone() {
     );
   }
 
-  const high = isHighComfortScore(score);
+  const high = isHighComfortScore(score, comfortLimit());
   const save = () => sessionStore.update(rec.id, { comfort: score, note: note.trim() });
   const finish = (doSave: boolean) => {
     if (doSave) save();

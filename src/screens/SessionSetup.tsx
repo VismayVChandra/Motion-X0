@@ -2,8 +2,9 @@ import { device } from '../device/instance';
 import { t } from '../i18n';
 import { hrefFor, navigate } from '../router';
 import { runner, setupChoice } from '../session/instance';
-import { PATTERN_IDS, type SpeedLevel } from '../session/patterns';
+import { clampChoice, sessionConfigFor, setupOptions } from '../session/prescription';
 import { planStore } from '../store/plan';
+import { duration } from '../ui/format';
 import { Icon } from '../ui/Icon';
 import { levelName, PatternIcon, patternDesc, patternLabel } from '../ui/session-bits';
 import { NotReadyNotice } from './DeviceScreen';
@@ -11,9 +12,12 @@ import { NotReadyNotice } from './DeviceScreen';
 export const DURATION_OPTIONS = [2, 5, 10, 15, 20] as const;
 
 export function SessionSetup() {
-  const choice = setupChoice.value;
   const plan = planStore.plan.value;
-  const set = (patch: Partial<typeof choice>) => (setupChoice.value = { ...choice, ...patch });
+  const opt = setupOptions(plan);
+  const choice = clampChoice(setupChoice.value, plan);
+  const set = (patch: Partial<typeof choice>) => (setupChoice.value = clampChoice({ ...choice, ...patch }, plan));
+  const config = sessionConfigFor(choice, plan);
+  const isSets = config.pattern === 'sets' && !!plan;
   // Read signals so the screen updates as the connection changes.
   void device.link.value;
   void device.state.value;
@@ -33,7 +37,7 @@ export function SessionSetup() {
   }
 
   const start = () => {
-    const ok = runner.start({ durationSec: choice.minutes * 60, level: choice.level, pattern: choice.pattern });
+    const ok = runner.start(config);
     if (ok) navigate('live');
   };
   const planText = plan ? t('setup.planIs', { level: plan.level, min: plan.durationMin }) : '';
@@ -45,8 +49,17 @@ export function SessionSetup() {
         <h1 id="setup-title">{t('setup.title')}</h1>
       </div>
 
+      {plan && opt.locked && (
+        <div class="card-tonal">
+          <Icon name="clipboard" />
+          <span>{t('setup.locked')}</span>
+        </div>
+      )}
+      {plan && !opt.locked && plan.changes === 'easier' && <p class="muted small">{t('setup.easier')}</p>}
+
       {plan &&
-        (choice.level === plan.level && choice.minutes === plan.durationMin ? (
+        !opt.locked &&
+        (choice.level === plan.level && choice.minutes === plan.durationMin && choice.pattern === plan.pattern ? (
           <div class="card-tonal">
             <Icon name="clipboard" />
             <span>
@@ -60,75 +73,108 @@ export function SessionSetup() {
             <button
               type="button"
               class="btn btn-tonal"
-              style={{ minHeight: '48px', padding: '8px 14px', background: 'var(--surface)' }}
-              onClick={() => set({ level: plan.level, minutes: plan.durationMin })}
+              style={{
+                minHeight: '48px',
+                padding: '8px 14px',
+                background: 'var(--surface)',
+              }}
+              onClick={() =>
+                set({
+                  level: plan.level,
+                  minutes: plan.durationMin,
+                  pattern: plan.pattern,
+                })
+              }
             >
               {t('setup.usePlan')}
             </button>
           </div>
         ))}
 
-      <fieldset>
-        <legend>{t('setup.howLong')}</legend>
-        <div class="chips" role="radiogroup" aria-label={t('setup.duration')}>
-          {DURATION_OPTIONS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              class="seg-btn"
-              role="radio"
-              aria-checked={choice.minutes === m}
-              aria-label={t('setup.minutesAria', { n: m })}
-              onClick={() => set({ minutes: m })}
-            >
-              <span class="seg-main">{m}</span>
-              <span class="seg-sub">{t('unit.min')}</span>
-            </button>
-          ))}
+      {isSets && plan && (
+        <div class="card-tonal">
+          <Icon name="timer" />
+          <span>
+            {t('setup.setsSummary', {
+              count: plan.sets.count,
+              work: duration(plan.sets.workSec),
+              rest: duration(plan.sets.restSec),
+            })}
+          </span>
         </div>
-      </fieldset>
+      )}
 
-      <fieldset>
-        <legend>{t('device.speedLevel')}</legend>
-        <div class="seg" role="radiogroup" aria-label={t('device.speedLevel')}>
-          {([1, 2, 3] as SpeedLevel[]).map((l) => (
-            <button
-              key={l}
-              type="button"
-              class="seg-btn"
-              role="radio"
-              aria-checked={choice.level === l}
-              aria-label={t('level.aria', { n: l, name: levelName(l) })}
-              onClick={() => set({ level: l })}
-            >
-              <span class="seg-main">{l}</span>
-              <span class="seg-sub">{levelName(l)}</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>{t('setup.pattern')}</legend>
-        <div class="stack" style={{ gap: '8px' }} role="radiogroup" aria-label={t('setup.pattern')}>
-          {PATTERN_IDS.map((p) => {
-            const sel = choice.pattern === p;
-            return (
-              <button key={p} type="button" class="opt" role="radio" aria-checked={sel} onClick={() => set({ pattern: p })}>
-                <PatternIcon pattern={p} />
-                <span class="opt-text">
-                  <strong>{patternLabel(p)}</strong>
-                  <span>{patternDesc(p)}</span>
-                </span>
-                <span class="opt-check">{sel && <Icon name="check" />}</span>
+      {!isSets && opt.durations.length > 1 && (
+        <fieldset>
+          <legend>{t('setup.howLong')}</legend>
+          <div class="chips" role="radiogroup" aria-label={t('setup.duration')}>
+            {opt.durations.map((m) => (
+              <button
+                key={m}
+                type="button"
+                class="seg-btn"
+                role="radio"
+                aria-checked={choice.minutes === m}
+                aria-label={t('setup.minutesAria', { n: m })}
+                onClick={() => set({ minutes: m })}
+              >
+                <span class="seg-main">{m}</span>
+                <span class="seg-sub">{t('unit.min')}</span>
               </button>
-            );
-          })}
-        </div>
-      </fieldset>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {opt.levels.length > 1 && (
+        <fieldset>
+          <legend>{t('device.speedLevel')}</legend>
+          <div class="seg" role="radiogroup" aria-label={t('device.speedLevel')}>
+            {opt.levels.map((l) => (
+              <button
+                key={l}
+                type="button"
+                class="seg-btn"
+                role="radio"
+                aria-checked={choice.level === l}
+                aria-label={t('level.aria', { n: l, name: levelName(l) })}
+                onClick={() => set({ level: l })}
+              >
+                <span class="seg-main">{l}</span>
+                <span class="seg-sub">{levelName(l)}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {opt.patterns.length > 1 && (
+        <fieldset>
+          <legend>{t('setup.pattern')}</legend>
+          <div class="stack" style={{ gap: '8px' }} role="radiogroup" aria-label={t('setup.pattern')}>
+            {opt.patterns.map((p) => {
+              const sel = choice.pattern === p;
+              return (
+                <button key={p} type="button" class="opt" role="radio" aria-checked={sel} onClick={() => set({ pattern: p })}>
+                  <PatternIcon pattern={p} />
+                  <span class="opt-text">
+                    <strong>{patternLabel(p)}</strong>
+                    <span>{patternDesc(p)}</span>
+                  </span>
+                  <span class="opt-check">{sel && <Icon name="check" />}</span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
 
       <p class="muted small" style={{ textAlign: 'center' }}>
-        {t('setup.summary', { min: choice.minutes, level: choice.level, pattern: patternLabel(choice.pattern) })}
+        {t('setup.summary', {
+          min: Math.ceil(config.durationSec / 60),
+          level: config.level,
+          pattern: patternLabel(config.pattern),
+        })}
       </p>
 
       {block === 'not_connected' && (

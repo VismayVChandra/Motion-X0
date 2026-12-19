@@ -1,4 +1,4 @@
-import { COMFORT_ADVICE_THRESHOLD } from '../store/sessions';
+import { comfortLimit } from '../store/plan';
 import type { ComfortPoint } from '../progress/stats';
 import { t } from '../i18n';
 
@@ -79,6 +79,7 @@ const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(v < 10 ?
 
 /** Comfort score trend (1–10, lower is more comfortable) with the advisory threshold. */
 export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
+  const limit = comfortLimit();
   const W = 300;
   const H = 146;
   const left = 26;
@@ -86,10 +87,10 @@ export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
   const x = (i: number) => (points.length === 1 ? (left + right) / 2 : left + 4 + (i * (right - left - 8)) / (points.length - 1));
   const y = (v: number) => 12 + ((10 - v) / 9) * 108;
   const pts = points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-  const high = points.filter((p) => p.value >= COMFORT_ADVICE_THRESHOLD).length;
+  const high = points.filter((p) => p.value >= limit).length;
   const summary =
     t('chart.comfortSummary', { n: points.length, list: points.map((p) => p.value).join(', ') }) +
-    (high ? ' ' + t('chart.comfortHigh', { n: high, level: COMFORT_ADVICE_THRESHOLD }) : '');
+    (high ? ' ' + t('chart.comfortHigh', { n: high, level: limit }) : '');
 
   return (
     <>
@@ -102,7 +103,7 @@ export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
             </text>
           </g>
         ))}
-        <line class="thr" x1={left} x2={right} y1={y(COMFORT_ADVICE_THRESHOLD)} y2={y(COMFORT_ADVICE_THRESHOLD)} />
+        <line class="thr" x1={left} x2={right} y1={y(limit)} y2={y(limit)} />
         {points.length > 1 && (
           <>
             <polygon class="area" points={`${x(0)},${y(1)} ${pts} ${x(points.length - 1)},${y(1)}`} />
@@ -110,7 +111,7 @@ export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
           </>
         )}
         {points.map((p, i) =>
-          p.value >= COMFORT_ADVICE_THRESHOLD ? (
+          p.value >= limit ? (
             <g key={i}>
               <circle class="pt-hi" cx={x(i)} cy={y(p.value)} r="7" />
               <text class="pt-label" x={x(i) - 4} y={y(p.value) - 12}>
@@ -135,11 +136,11 @@ export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
         </span>
         <span>
           <i class="lg-dash" />
-          {t('chart.advisory', { level: COMFORT_ADVICE_THRESHOLD })}
+          {t('chart.advisory', { level: limit })}
         </span>
         <span>
           <i class="lg-dot" />
-          {t('chart.atOrAbove', { level: COMFORT_ADVICE_THRESHOLD })}
+          {t('chart.atOrAbove', { level: limit })}
         </span>
       </div>
     </>

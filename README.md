@@ -25,7 +25,7 @@ The ESP32 runs its own Wi-Fi hotspot (`MOTION-X`) and serves the app at `http://
 - **On the machine:** IR remote, plus an optional 16x2 LCD and 4x4 keypad with a session timer, so it works without a phone.
 - **Safety:** emergency Stop on every screen, 500 ms heartbeat, "Connection lost: motor stopped", firmware-side ramping, timeout and e-stop latch.
 - **Sessions:** duration, level and pattern (constant, warm-up/hold/cool-down, intervals); countdown ring, cycle count; comfort check (1–10) with advice at 7+; every session saved.
-- **Therapist:** plan editor (level, duration, sessions per day), adherence, comfort trend, high scores to review.
+- **Therapist:** personalised plan per patient: level, duration or sets with rest (motor stopped), pattern, sessions per day, maximum speed, what the patient may change, personal comfort limit; adherence, comfort trend, high scores to review.
 - **Progress:** minutes per day, weekly adherence, comfort trend charts (hand-rolled SVG), streaks.
 - **Access:** English, हिन्दी and ಕನ್ನಡ (add another language with one JSON file), Simple mode, high contrast, voice prompts, 48 px+ touch targets.
 - **Report:** one-page printable session report (saves as PDF).

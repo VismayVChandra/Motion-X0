@@ -214,6 +214,15 @@ function Timeline({ schedule, progress, planned }: { schedule: Phase[]; progress
             </span>
           ))}
         </div>
+      ) : schedule.some((p) => p.name === 'Set') ? (
+        <p class="muted small">
+          {t('live.setsInfo', {
+            count: schedule.filter((p) => p.name === 'Set').length,
+            work: duration(schedule[0].end - schedule[0].start),
+            rest: duration((schedule.find((p) => p.name === 'Break') ?? schedule[0]).end - (schedule.find((p) => p.name === 'Break') ?? schedule[0]).start),
+            level: schedule[0].level,
+          })}
+        </p>
       ) : (
         <p class="muted small">
           {t('live.intervalsInfo', {

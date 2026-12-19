@@ -5,6 +5,8 @@ import { NOMINAL_RPM } from '../device/protocol';
 import type { DeviceState, Level } from '../device/types';
 import { t } from '../i18n';
 import { settingsStore } from '../store/settings';
+import { planStore } from '../store/plan';
+import { maxLevelFor } from '../session/prescription';
 import { Icon } from '../ui/Icon';
 import { OpenDeviceApp } from '../ui/OpenDeviceApp';
 import { Switch } from '../ui/controls';
@@ -144,6 +146,7 @@ function ControlView({ state }: { state: DeviceState }) {
   const target: Level = active ? state.targetLevel : chosen;
   const ramping = active && state.level !== state.targetLevel;
   const demo = device.kind.value === 'sim';
+  const maxLevel = maxLevelFor(planStore.plan.value);
 
   const pickLevel = (l: 1 | 2 | 3) => {
     chosenLevel.value = l;
@@ -202,7 +205,7 @@ function ControlView({ state }: { state: DeviceState }) {
                 role="radio"
                 aria-checked={selected}
                 aria-label={t('level.aria', { n: l, name: levelName(l) }) + (tag ? `, ${tag}` : '')}
-                disabled={estop || notReady}
+                disabled={estop || notReady || l > maxLevel}
                 onClick={() => pickLevel(l)}
               >
                 {tag && <span class="seg-tag">{tag}</span>}

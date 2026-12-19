@@ -93,6 +93,25 @@ describe('SessionRunner', () => {
     expect(ctrl.state.value).toMatchObject({ running: true, fault: null });
   });
 
+  it('stops the motor during prescribed rests without pausing the session', async () => {
+    const sets = { count: 2, workSec: 60, restSec: 30 };
+    runner.start({ durationSec: 150, level: 2, pattern: 'sets', sets });
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(ctrl.state.value?.targetLevel).toBe(2);
+    await vi.advanceTimersByTimeAsync(30_000); // 70 s: in the rest
+    expect(runner.status.value).toBe('running');
+    expect(runner.phase.value?.phase.name).toBe('Break');
+    expect(ctrl.state.value?.targetLevel).toBe(0);
+    await vi.advanceTimersByTimeAsync(8_000); // still resting: not mistaken for a stop at the machine
+    expect(runner.status.value).toBe('running');
+    await vi.advanceTimersByTimeAsync(20_000); // 98 s: second set
+    expect(runner.phase.value?.phase.name).toBe('Set');
+    expect(ctrl.state.value?.targetLevel).toBe(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(runner.status.value).toBe('finished');
+    expect(results[0]).toMatchObject({ pattern: 'sets', plannedSec: 150, endReason: 'completed' });
+  });
+
   it('auto-pauses when the IR remote stops the motor', async () => {
     runner.start({ durationSec: 300, level: 2, pattern: 'constant' });
     await vi.advanceTimersByTimeAsync(5_000);

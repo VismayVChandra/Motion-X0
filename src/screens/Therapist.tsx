@@ -2,14 +2,33 @@ import { useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { addDays, averageComfort, comfortTrend, todayProgress, weeklyAdherence } from '../progress/stats';
 import { hrefFor } from '../router';
-import type { SpeedLevel } from '../session/patterns';
-import { MAX_SESSIONS_PER_DAY, PLAN_DURATIONS, planStore, type Plan } from '../store/plan';
+import {
+  DEFAULT_SETS,
+  PATTERN_IDS,
+  SETS_COUNT_MAX,
+  SETS_REST_SEC,
+  SETS_WORK_MIN,
+  setsTotalSec,
+  type PatternId,
+  type SetsConfig,
+  type SpeedLevel,
+} from '../session/patterns';
+import {
+  COMFORT_LIMIT_MAX,
+  COMFORT_LIMIT_MIN,
+  MAX_SESSIONS_PER_DAY,
+  PATIENT_CHANGES,
+  PLAN_DURATIONS,
+  planStore,
+  type PatientChanges,
+  type Plan,
+} from '../store/plan';
 import { isHighComfortScore, sessionStore, type SessionRecord } from '../store/sessions';
 import { settingsStore } from '../store/settings';
 import { ComfortLineChart } from '../ui/charts';
 import { Icon } from '../ui/Icon';
 import { duration, shortDate, when } from '../ui/format';
-import { ComfortChip, levelName } from '../ui/session-bits';
+import { ComfortChip, levelName, PatternIcon, patternDesc, patternLabel } from '../ui/session-bits';
 
 export const initials = (name: string) =>
   name
@@ -68,6 +87,11 @@ function PlanForm({ plan }: { plan: Plan | null }) {
   const [minutes, setMinutes] = useState<number>(plan?.durationMin ?? 10);
   const [perDay, setPerDay] = useState(plan?.sessionsPerDay ?? 2);
   const [note, setNote] = useState(plan?.note ?? '');
+  const [pattern, setPattern] = useState<PatternId>(plan?.pattern ?? 'warmup');
+  const [sets, setSets] = useState<SetsConfig>(plan?.sets ?? DEFAULT_SETS);
+  const [maxLevel, setMaxLevel] = useState<SpeedLevel>(plan?.maxLevel ?? 3);
+  const [changes, setChanges] = useState<PatientChanges>(plan?.changes ?? 'free');
+  const [limit, setLimit] = useState(plan?.comfortLimit ?? 7);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const touch = () => setSaved(false);
@@ -78,7 +102,14 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     level !== plan.level ||
     minutes !== plan.durationMin ||
     perDay !== plan.sessionsPerDay ||
-    note.trim() !== plan.note;
+    note.trim() !== plan.note ||
+    pattern !== plan.pattern ||
+    sets.count !== plan.sets.count ||
+    sets.workSec !== plan.sets.workSec ||
+    sets.restSec !== plan.sets.restSec ||
+    maxLevel !== plan.maxLevel ||
+    changes !== plan.changes ||
+    limit !== plan.comfortLimit;
 
   const save = (e: Event) => {
     e.preventDefault();
@@ -87,7 +118,18 @@ function PlanForm({ plan }: { plan: Plan | null }) {
       return;
     }
     setError(null);
-    planStore.save({ patientName: name, level, durationMin: minutes, sessionsPerDay: perDay, note });
+    planStore.save({
+      patientName: name,
+      level,
+      durationMin: minutes,
+      sessionsPerDay: perDay,
+      note,
+      pattern,
+      sets,
+      maxLevel,
+      changes,
+      comfortLimit: limit,
+    });
     setSaved(true);
   };
 
@@ -97,7 +139,17 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     setMinutes(plan?.durationMin ?? 10);
     setPerDay(plan?.sessionsPerDay ?? 2);
     setNote(plan?.note ?? '');
+    setPattern(plan?.pattern ?? 'warmup');
+    setSets(plan?.sets ?? DEFAULT_SETS);
+    setMaxLevel(plan?.maxLevel ?? 3);
+    setChanges(plan?.changes ?? 'free');
+    setLimit(plan?.comfortLimit ?? 7);
     setError(null);
+  };
+  const pickLevel = (l: SpeedLevel) => {
+    setLevel(l);
+    if (l > maxLevel) setMaxLevel(l); // the maximum is never below the prescribed level
+    touch();
   };
 
   return (
@@ -144,10 +196,7 @@ function PlanForm({ plan }: { plan: Plan | null }) {
               role="radio"
               aria-checked={level === l}
               aria-label={t('level.aria', { n: l, name: levelName(l) })}
-              onClick={() => {
-                setLevel(l);
-                touch();
-              }}
+              onClick={() => pickLevel(l)}
             >
               <span class="seg-main">{l}</span>
               <span class="seg-sub">{levelName(l)}</span>
@@ -156,6 +205,41 @@ function PlanForm({ plan }: { plan: Plan | null }) {
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend style={{ fontSize: '16px', marginBottom: '6px' }}>{t('setup.pattern')}</legend>
+        <div class="stack" style={{ gap: '8px' }} role="radiogroup" aria-label={t('setup.pattern')}>
+          {PATTERN_IDS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              class="opt"
+              role="radio"
+              aria-checked={pattern === p}
+              onClick={() => {
+                setPattern(p);
+                touch();
+              }}
+            >
+              <PatternIcon pattern={p} />
+              <span class="opt-text">
+                <strong>{patternLabel(p)}</strong>
+                <span>{patternDesc(p)}</span>
+              </span>
+              <span class="opt-check">{pattern === p && <Icon name="check" />}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      {pattern === 'sets' ? (
+        <SetsEditor
+          sets={sets}
+          onChange={(s) => {
+            setSets(s);
+            touch();
+          }}
+        />
+      ) : (
       <fieldset>
         <legend style={{ fontSize: '16px', marginBottom: '6px' }}>{t('therapist.duration')}</legend>
         <div class="chips" role="radiogroup" aria-label={t('therapist.duration')}>
@@ -178,6 +262,7 @@ function PlanForm({ plan }: { plan: Plan | null }) {
           ))}
         </div>
       </fieldset>
+      )}
 
       <div class="field">
         <span id="perday-label" style={{ fontWeight: 650 }}>
@@ -211,6 +296,78 @@ function PlanForm({ plan }: { plan: Plan | null }) {
             <Icon name="plus" />
           </button>
         </div>
+      </div>
+
+      <h3 class="eyebrow" style={{ margin: '8px 0 0' }}>{t('therapist.personal')}</h3>
+
+      <fieldset>
+        <legend style={{ fontSize: '16px', marginBottom: '2px' }}>{t('therapist.maxLevel')}</legend>
+        <p class="muted small" style={{ margin: '0 0 6px' }}>
+          {t('therapist.maxLevelDesc')}
+        </p>
+        <div class="seg" role="radiogroup" aria-label={t('therapist.maxLevel')}>
+          {([1, 2, 3] as SpeedLevel[]).map((l) => (
+            <button
+              key={l}
+              type="button"
+              class="seg-btn"
+              role="radio"
+              aria-checked={maxLevel === l}
+              aria-label={t('level.aria', { n: l, name: levelName(l) })}
+              disabled={l < level}
+              onClick={() => {
+                setMaxLevel(l);
+                touch();
+              }}
+            >
+              <span class="seg-main">{l}</span>
+              <span class="seg-sub">{levelName(l)}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend style={{ fontSize: '16px', marginBottom: '6px' }}>{t('therapist.changes')}</legend>
+        <div class="stack" style={{ gap: '8px' }} role="radiogroup" aria-label={t('therapist.changes')}>
+          {PATIENT_CHANGES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              class="opt"
+              role="radio"
+              aria-checked={changes === c}
+              onClick={() => {
+                setChanges(c);
+                touch();
+              }}
+            >
+              <span class="opt-text">
+                <strong>{t(`therapist.changes_${c}`)}</strong>
+                <span>{t(`therapist.changes_${c}Desc`)}</span>
+              </span>
+              <span class="opt-check">{changes === c && <Icon name="check" />}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <span id="limit-label" style={{ fontWeight: 650 }}>
+          {t('therapist.comfortLimit')}
+        </span>
+        <span class="muted small">{t('therapist.comfortLimitDesc')}</span>
+        <Stepper
+          labelledBy="limit-label"
+          value={limit}
+          min={COMFORT_LIMIT_MIN}
+          max={COMFORT_LIMIT_MAX}
+          unit={t('therapist.comfortLimitUnit')}
+          onChange={(v) => {
+            setLimit(v);
+            touch();
+          }}
+        />
       </div>
 
       <div class="field">
@@ -252,12 +409,105 @@ function PlanForm({ plan }: { plan: Plan | null }) {
   );
 }
 
+function Stepper({
+  labelledBy,
+  value,
+  min,
+  max,
+  unit,
+  onChange,
+}: {
+  labelledBy: string;
+  value: number;
+  min: number;
+  max: number;
+  unit: string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div class="stepper" role="group" aria-labelledby={labelledBy}>
+      <button type="button" aria-label={t('common.decrease')} disabled={value <= min} onClick={() => onChange(value - 1)}>
+        <Icon name="minus" />
+      </button>
+      <output aria-live="polite">
+        {value}
+        <small>{unit}</small>
+      </output>
+      <button type="button" aria-label={t('common.increase')} disabled={value >= max} onClick={() => onChange(value + 1)}>
+        <Icon name="plus" />
+      </button>
+    </div>
+  );
+}
+
+/** Prescribed sets: how many, exercise time per set, rest between sets (motor stopped). */
+function SetsEditor({ sets, onChange }: { sets: SetsConfig; onChange: (s: SetsConfig) => void }) {
+  return (
+    <div class="stack" style={{ gap: '12px' }}>
+      <div class="field">
+        <span id="sets-count-label" style={{ fontWeight: 650 }}>
+          {t('therapist.setsCount')}
+        </span>
+        <Stepper
+          labelledBy="sets-count-label"
+          value={sets.count}
+          min={1}
+          max={SETS_COUNT_MAX}
+          unit={t('therapist.setsUnit')}
+          onChange={(count) => onChange({ ...sets, count })}
+        />
+      </div>
+      <fieldset>
+        <legend style={{ fontSize: '16px', marginBottom: '6px' }}>{t('therapist.setsWork')}</legend>
+        <div class="chips" role="radiogroup" aria-label={t('therapist.setsWork')}>
+          {SETS_WORK_MIN.map((m) => (
+            <button
+              key={m}
+              type="button"
+              class="seg-btn"
+              role="radio"
+              aria-checked={sets.workSec === m * 60}
+              aria-label={t('setup.minutesAria', { n: m })}
+              onClick={() => onChange({ ...sets, workSec: m * 60 })}
+            >
+              <span class="seg-main">{m}</span>
+              <span class="seg-sub">{t('unit.min')}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      {sets.count > 1 && (
+        <fieldset>
+          <legend style={{ fontSize: '16px', marginBottom: '6px' }}>{t('therapist.setsRest')}</legend>
+          <div class="chips" role="radiogroup" aria-label={t('therapist.setsRest')}>
+            {SETS_REST_SEC.map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                class="seg-btn"
+                role="radio"
+                aria-checked={sets.restSec === sec}
+                onClick={() => onChange({ ...sets, restSec: sec })}
+              >
+                <span class="seg-main">{duration(sec)}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <p class="muted small" style={{ margin: 0 }}>
+        {t('therapist.setsTotal', { time: duration(setsTotalSec(sets)) })}
+      </p>
+    </div>
+  );
+}
+
 function AdherenceCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord[] }) {
   const [week] = weeklyAdherence(sessions, plan, 1);
   const today = todayProgress(sessions, plan);
   const since = addDays(Date.now(), -6);
   const avg = averageComfort(sessions, since);
-  const highs = sessions.filter((s) => s.startedAt >= since && isHighComfortScore(s.comfort)).length;
+  const highs = sessions.filter((s) => s.startedAt >= since && isHighComfortScore(s.comfort, plan.comfortLimit)).length;
   const noData = week.pct === null;
   const pct = week.pct ?? 0;
   const status = noData
@@ -307,7 +557,7 @@ function AdherenceCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord
             {highs > 0 && <Icon name="triangleAlert" />}
             {highs}
           </strong>
-          <span>{t('therapist.highScores')}</span>
+          <span>{t('therapist.highScores', { n: plan.comfortLimit })}</span>
         </div>
       </div>
     </section>

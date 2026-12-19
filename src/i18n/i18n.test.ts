@@ -19,14 +19,15 @@ function sourceFiles(dir: string): string[] {
 /** Keys built at runtime from known values. */
 const DYNAMIC_KEYS = [
   ...['mixed_content', 'invalid_address', 'timeout', 'unreachable', 'busy', 'cancelled'].map((c) => `connect.error.${c}`),
-  ...['constant', 'warmup', 'intervals'].flatMap((p) => ['label', 'short', 'desc'].map((f) => `pattern.${p}.${f}`)),
-  ...['steady', 'warmup', 'hold', 'cooldown', 'busy', 'rest'].map((p) => `phase.${p}`),
+  ...['constant', 'warmup', 'intervals', 'sets'].flatMap((p) => ['label', 'short', 'desc'].map((f) => `pattern.${p}.${f}`)),
+  ...['steady', 'warmup', 'hold', 'cooldown', 'busy', 'rest', 'set', 'break'].map((p) => `phase.${p}`),
+  ...['free', 'easier', 'locked'].flatMap((c) => [`therapist.changes_${c}`, `therapist.changes_${c}Desc`]),
   ...['completed', 'ended_early', 'estop'].map((r) => `end.${r}`),
   'level.name1',
   'level.name2',
   'level.name3',
   ...['morning', 'afternoon', 'evening'].flatMap((g) => [`home.${g}`, `home.${g}Name`]),
-  ...['test', 'started', 'resumed', 'paused', 'connectionLost', 'slowDown', 'speedUp', 'oneMinute', 'finished', 'ended', 'estop'].map(
+  ...['test', 'started', 'resumed', 'paused', 'connectionLost', 'slowDown', 'speedUp', 'oneMinute', 'finished', 'ended', 'estop', 'rest', 'nextSet'].map(
     (v) => `voice.${v}`,
   ),
   ...['nav.home', 'nav.device', 'nav.history', 'nav.settings'],

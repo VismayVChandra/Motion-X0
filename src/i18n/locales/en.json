@@ -36,7 +36,9 @@
     "or": "or",
     "optional": "(optional)",
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "increase": "Increase",
+    "decrease": "Decrease"
   },
   "unit": {
     "rpm": "rpm",
@@ -79,6 +81,11 @@
       "label": "Intervals",
       "short": "Intervals",
       "desc": "Short busy spells, then rest"
+    },
+    "sets": {
+      "label": "Sets with rest",
+      "short": "Sets",
+      "desc": "Exercise, rest with the motor stopped, repeat"
     }
   },
   "phase": {
@@ -87,7 +94,9 @@
     "hold": "Hold",
     "cooldown": "Cool-down",
     "busy": "Busy",
-    "rest": "Rest"
+    "rest": "Rest",
+    "set": "Exercise",
+    "break": "Rest (stopped)"
   },
   "end": {
     "completed": "Session complete",
@@ -294,7 +303,10 @@
     "connectFirst": "Connect to the device first.",
     "goDevice": "Go to Device",
     "estopReset": "Reset it on the Device screen before starting.",
-    "start": "Start session"
+    "start": "Start session",
+    "locked": "Your therapist set this session. Press Start when you are ready.",
+    "easier": "Your therapist allows shorter or slower sessions only.",
+    "setsSummary": "{count} sets of {work}, {rest} rest between sets (motor stopped)"
   },
   "live": {
     "title": "Live session",
@@ -319,7 +331,8 @@
     "endNow": "End session now",
     "timeline": "Pattern timeline",
     "you": "You",
-    "intervalsInfo": "Busy spells at level {level} and rest at level 1, every {every}."
+    "intervalsInfo": "Busy spells at level {level} and rest at level 1, every {every}.",
+    "setsInfo": "{count} sets of {work} at level {level}, {rest} rest between them with the motor stopped."
   },
   "done": {
     "none": "No session to review",
@@ -371,12 +384,30 @@
     "doneOfPlanned": "{done} of {planned} sessions so far",
     "today": "Sessions today",
     "avgComfort": "Avg. comfort, 7 days (1–10)",
-    "highScores": "High comfort scores (7+) to review, 7 days",
+    "highScores": "High comfort scores ({n}+) to review, 7 days",
     "comfortSub": "Last {n} scored sessions · lower is more comfortable",
     "latest": "Latest sessions",
     "cycles": "{n} cycles",
     "noSessions": "No sessions yet.",
-    "noDataYet": "Nothing to measure yet"
+    "noDataYet": "Nothing to measure yet",
+    "personal": "Personalised settings",
+    "maxLevel": "Maximum speed",
+    "maxLevelDesc": "The patient can never choose a faster level, also on the Device screen and in Simple mode.",
+    "changes": "What the patient may change",
+    "changes_free": "Anything",
+    "changes_freeDesc": "Any length and pattern, up to the maximum speed",
+    "changes_easier": "Shorter or slower only",
+    "changes_easierDesc": "Same pattern; never longer or faster than the plan",
+    "changes_locked": "Nothing",
+    "changes_lockedDesc": "The patient can only start the session exactly as prescribed",
+    "comfortLimit": "Comfort limit",
+    "comfortLimitDesc": "At this score or higher the patient is advised to stop and consult you, and the session is flagged.",
+    "comfortLimitUnit": "or more",
+    "setsCount": "Number of sets",
+    "setsUnit": "sets",
+    "setsWork": "Exercise per set",
+    "setsRest": "Rest between sets (motor stopped)",
+    "setsTotal": "Session length: {time}"
   },
   "history": {
     "title": "History",
@@ -464,7 +495,9 @@
     "oneMinute": "One minute left.",
     "finished": "Session finished. Well done.",
     "ended": "Session ended.",
-    "estop": "Emergency stop."
+    "estop": "Emergency stop.",
+    "rest": "Rest. The motor stops.",
+    "nextSet": "Next set."
   },
   "error": {
     "title": "Something went wrong on this screen",
