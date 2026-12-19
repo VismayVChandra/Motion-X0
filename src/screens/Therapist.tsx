@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { t } from '../i18n';
-import { addDays, averageComfort, comfortTrend, todayProgress, weeklyAdherence } from '../progress/stats';
+import { addDays, averageComfort, averagePain, comfortTrend, painTrend, todayProgress, weeklyAdherence } from '../progress/stats';
 import { hrefFor } from '../router';
 import {
   DEFAULT_SETS,
@@ -39,9 +39,10 @@ import { planShareUrl } from '../store/planShare';
 import qrcode from 'qrcode-generator';
 import { meta } from '../i18n';
 import { Switch } from '../ui/controls';
+import { setTherapistPin } from '../ui/PinGate';
 import { isHighComfortScore, sessionStore, type SessionRecord } from '../store/sessions';
 import { settingsStore } from '../store/settings';
-import { ComfortLineChart } from '../ui/charts';
+import { ComfortLineChart, PainLineChart } from '../ui/charts';
 import { Icon } from '../ui/Icon';
 import { duration, shortDate, when } from '../ui/format';
 import { ComfortChip, levelName, PatternIcon, patternDesc, patternLabel } from '../ui/session-bits';
@@ -89,8 +90,24 @@ export function TherapistDashboard() {
         <div class="desk-col">
           {plan && <AdherenceCard plan={plan} sessions={sessions} />}
           {plan?.progression.enabled && <ProgressionCard />}
+          <a class="btn btn-secondary btn-block" href={hrefFor('summary', '7')}>
+            <Icon name="fileText" />
+            {t('summary.open')}
+          </a>
           {plan && <ShareCard plan={plan} />}
+          <PinCard />
           <ComfortCard sessions={sessions} />
+          {plan && painTrend(sessions, 10).length > 0 && (
+            <section class="card" aria-labelledby="pain-t-title">
+              <div class="chart-head">
+                <div>
+                  <h2 id="pain-t-title">{t('history.pain')}</h2>
+                  <p>{t('therapist.painSub', { n: painTrend(sessions, 10).length, avg: averagePain(sessions, addDays(Date.now(), -6)) ?? '–' })}</p>
+                </div>
+              </div>
+              <PainLineChart points={painTrend(sessions, 10)} limit={plan.painLimit} />
+            </section>
+          )}
           <LatestSessions sessions={sessions} />
           <button type="button" class="btn btn-secondary btn-block" onClick={() => settingsStore.update({ role: 'patient' })}>
             <Icon name="arrowLeftRight" />
@@ -127,7 +144,8 @@ function PlanForm({ plan }: { plan: Plan | null }) {
     !plan ||
     name.trim() !== plan.patientName ||
     level !== plan.level ||
-    minutes !== plan.durationMin ||
+    // A sets plan's length comes from its sets, so the minutes chips do not apply to it.
+    (pattern !== 'sets' && minutes !== plan.durationMin) ||
     perDay !== plan.sessionsPerDay ||
     note.trim() !== plan.note ||
     pattern !== plan.pattern ||
@@ -791,6 +809,35 @@ function AdherenceCard({ plan, sessions }: { plan: Plan; sessions: SessionRecord
           </strong>
           <span>{t('therapist.highScores', { n: plan.comfortLimit })}</span>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** Therapist PIN: keeps patients out of the plan editor (the locks and limits depend on it). */
+function PinCard() {
+  const hasPin = !!settingsStore.settings.value.therapistPin;
+  return (
+    <section class="card" aria-labelledby="pin-card-title">
+      <div class="row-between">
+        <h2 id="pin-card-title">{t('pin.cardTitle')}</h2>
+        <span class={`badge ${hasPin ? 'ok' : 'warn'}`}>
+          <Icon name={hasPin ? 'circleCheck' : 'triangleAlert'} />
+          {hasPin ? t('pin.on') : t('pin.off')}
+        </span>
+      </div>
+      <p class="muted small" style={{ margin: 0 }}>
+        {hasPin ? t('pin.cardOn') : t('pin.cardOff')}
+      </p>
+      <div class="btn-pair">
+        <button type="button" class="btn btn-secondary" onClick={setTherapistPin}>
+          {hasPin ? t('pin.change') : t('pin.setTitle')}
+        </button>
+        {hasPin && (
+          <button type="button" class="btn btn-ghost" onClick={() => settingsStore.update({ therapistPin: '' })}>
+            {t('pin.remove')}
+          </button>
+        )}
       </div>
     </section>
   );

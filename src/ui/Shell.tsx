@@ -20,32 +20,32 @@ export function StatusBadge() {
     return demo ? (
       <span class="badge neutral" role="status">
         <Icon name="flask" />
-        {t('status.demo')}
+        <span class="badge-text">{t('status.demo')}</span>
       </span>
     ) : (
       <span class="badge ok" role="status">
         <Icon name="wifi" />
-        {t('status.connected')}
+        <span class="badge-text">{t('status.connected')}</span>
       </span>
     );
   if (link === 'connecting')
     return (
       <span class="badge warn spin" role="status">
         <Icon name="loader" />
-        {t('status.connecting')}
+        <span class="badge-text">{t('status.connecting')}</span>
       </span>
     );
   if (link === 'lost')
     return (
       <span class="badge danger" role="status">
         <Icon name="wifiOff" />
-        {t('status.lost')}
+        <span class="badge-text">{t('status.lost')}</span>
       </span>
     );
   return (
     <span class="badge neutral" role="status">
       <Icon name="wifiOff" />
-      {t('status.offline')}
+      <span class="badge-text">{t('status.offline')}</span>
     </span>
   );
 }

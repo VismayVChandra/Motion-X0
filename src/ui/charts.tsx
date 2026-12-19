@@ -79,23 +79,33 @@ const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(v < 10 ?
 
 /** Comfort score trend (1–10, lower is more comfortable) with the advisory threshold. */
 export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
-  const limit = comfortLimit();
+  return <ScoreLineChart points={points} min={1} limit={comfortLimit()} kind="comfort" />;
+}
+
+/** Pain before sessions (0–10, lower is better) with the plan's pain limit. */
+export function PainLineChart({ points, limit }: { points: ComfortPoint[]; limit: number }) {
+  return <ScoreLineChart points={points} min={0} limit={limit} kind="pain" />;
+}
+
+/** A 0/1–10 score over the last sessions, with a threshold line; scores at or above it are marked. */
+function ScoreLineChart({ points, min, limit, kind }: { points: ComfortPoint[]; min: number; limit: number; kind: 'comfort' | 'pain' }) {
   const W = 300;
   const H = 146;
   const left = 26;
   const right = 296;
   const x = (i: number) => (points.length === 1 ? (left + right) / 2 : left + 4 + (i * (right - left - 8)) / (points.length - 1));
-  const y = (v: number) => 12 + ((10 - v) / 9) * 108;
+  const y = (v: number) => 12 + ((10 - v) / (10 - min)) * 108;
   const pts = points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const high = points.filter((p) => p.value >= limit).length;
   const summary =
-    t('chart.comfortSummary', { n: points.length, list: points.map((p) => p.value).join(', ') }) +
+    t(kind === 'pain' ? 'chart.painSummary' : 'chart.comfortSummary', { n: points.length, list: points.map((p) => p.value).join(', ') }) +
     (high ? ' ' + t('chart.comfortHigh', { n: high, level: limit }) : '');
+  const ticks = min === 0 ? [0, 3, 6, 10] : [1, 4, 7, 10];
 
   return (
     <>
       <svg class="line-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary}>
-        {[1, 4, 7, 10].map((v) => (
+        {ticks.map((v) => (
           <g key={v}>
             <line class="grid" x1={left} x2={right} y1={y(v)} y2={y(v)} />
             <text class="axis" x="4" y={y(v) + 4}>
@@ -106,7 +116,7 @@ export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
         <line class="thr" x1={left} x2={right} y1={y(limit)} y2={y(limit)} />
         {points.length > 1 && (
           <>
-            <polygon class="area" points={`${x(0)},${y(1)} ${pts} ${x(points.length - 1)},${y(1)}`} />
+            <polygon class="area" points={`${x(0)},${y(min)} ${pts} ${x(points.length - 1)},${y(min)}`} />
             <polyline class="ln" points={pts} />
           </>
         )}
@@ -132,11 +142,11 @@ export function ComfortLineChart({ points }: { points: ComfortPoint[] }) {
       <div class="legend">
         <span>
           <i class="lg-line" />
-          {t('chart.score')}
+          {kind === 'pain' ? t('chart.painScore') : t('chart.score')}
         </span>
         <span>
           <i class="lg-dash" />
-          {t('chart.advisory', { level: limit })}
+          {kind === 'pain' ? t('chart.painLimit', { level: limit }) : t('chart.advisory', { level: limit })}
         </span>
         <span>
           <i class="lg-dot" />

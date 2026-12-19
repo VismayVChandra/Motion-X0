@@ -21,6 +21,13 @@ export interface Settings {
   voice: boolean;
   /** The quick-start card on Home has been dismissed. */
   guideSeen: boolean;
+  /** The language was chosen on first open (new installs ask once). */
+  languageChosen: boolean;
+  /** Hash of the therapist PIN, or '' for none. Guards the therapist view; a deterrent, not security. */
+  therapistPin: string;
+  /** Caregiver or family member to call from the session screens. */
+  caregiverName: string;
+  caregiverPhone: string;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -34,7 +41,32 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   highContrast: false,
   voice: false,
   guideSeen: false,
+  languageChosen: false,
+  therapistPin: '',
+  caregiverName: '',
+  caregiverPhone: '',
 };
+
+/** Keep only what a phone dialler accepts: digits, + at the start, spaces and dashes. */
+export function cleanPhone(v: string): string {
+  const s = v.replace(/[^\d+\s-]/g, '').trim().slice(0, 20);
+  return s.replace(/(?!^)\+/g, '');
+}
+
+/**
+ * Hash a PIN for storage (FNV-1a). The browser's crypto API is unavailable on the machine's
+ * http:// page, and the PIN only keeps patients out of the therapist view by accident.
+ */
+export function hashPin(pin: string): string {
+  let h = 0x811c9dc5;
+  for (const c of `motionx:${pin}`) {
+    h ^= c.charCodeAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+export const isValidPin = (pin: string) => /^\d{4,6}$/.test(pin);
 
 export const SETTINGS_KEY = 'motionx.settings.v1';
 
@@ -58,6 +90,10 @@ export function sanitizeSettings(raw: unknown): Settings {
     highContrast: typeof r.highContrast === 'boolean' ? r.highContrast : DEFAULT_SETTINGS.highContrast,
     voice: typeof r.voice === 'boolean' ? r.voice : DEFAULT_SETTINGS.voice,
     guideSeen: typeof r.guideSeen === 'boolean' ? r.guideSeen : DEFAULT_SETTINGS.guideSeen,
+    languageChosen: typeof r.languageChosen === 'boolean' ? r.languageChosen : DEFAULT_SETTINGS.languageChosen,
+    therapistPin: typeof r.therapistPin === 'string' && /^[0-9a-f]{8}$/.test(r.therapistPin) ? r.therapistPin : '',
+    caregiverName: typeof r.caregiverName === 'string' ? r.caregiverName.trim().slice(0, 40) : '',
+    caregiverPhone: typeof r.caregiverPhone === 'string' ? cleanPhone(r.caregiverPhone) : '',
   };
 }
 
@@ -79,10 +115,17 @@ export function createSettingsStore(storage: KeyValueStorage | null = safeStorag
   let initial: Settings = { ...DEFAULT_SETTINGS };
   try {
     const raw = storage?.getItem(SETTINGS_KEY);
-    if (raw) initial = sanitizeSettings(JSON.parse(raw));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      initial = sanitizeSettings(parsed);
+      // Installs from before the first-run language screen already use the app: do not ask them.
+      if (parsed && typeof parsed === 'object' && !('languageChosen' in parsed)) initial.languageChosen = true;
+    }
   } catch {
     // corrupt JSON → defaults
   }
+  // With a PIN set, the app always reopens in the patient view.
+  if (initial.therapistPin && initial.role === 'therapist') initial.role = 'patient';
   const settings = signal<Settings>(initial);
 
   const persist = () => {
@@ -100,7 +143,9 @@ export function createSettingsStore(storage: KeyValueStorage | null = safeStorag
       persist();
     },
     reset() {
-      settings.value = { ...DEFAULT_SETTINGS };
+      // Resetting display settings must not remove the therapist PIN or ask for the language again.
+      const keep = { therapistPin: settings.value.therapistPin, languageChosen: settings.value.languageChosen };
+      settings.value = { ...DEFAULT_SETTINGS, ...keep };
       persist();
     },
   };

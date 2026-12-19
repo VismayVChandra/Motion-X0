@@ -201,8 +201,82 @@ export function comfortTrend(sessions: SessionRecord[], n = 10): ComfortPoint[] 
     .map((s) => ({ value: s.comfort as number, ts: s.startedAt }));
 }
 
+/** The last `n` pain scores asked before sessions (0-10), oldest first. */
+export function painTrend(sessions: SessionRecord[], n = 10): ComfortPoint[] {
+  return sessions
+    .filter((s) => s.prePain !== null)
+    .slice(-n)
+    .map((s) => ({ value: s.prePain as number, ts: s.startedAt }));
+}
+
+export function averagePain(sessions: SessionRecord[], since: number): number | null {
+  const scores = sessions.filter((s) => s.startedAt >= since && s.prePain !== null).map((s) => s.prePain as number);
+  if (!scores.length) return null;
+  return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10;
+}
+
 export function averageComfort(sessions: SessionRecord[], since: number): number | null {
   const scores = sessions.filter((s) => s.startedAt >= since && s.comfort !== null).map((s) => s.comfort as number);
   if (!scores.length) return null;
   return Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10;
 }
+
+// ---------- period summary (progress summary to share) ----------
+
+export interface PeriodSummary {
+  from: number;
+  to: number;
+  sessions: SessionRecord[];
+  /** Sessions counted toward the plan vs. planned, on exercise days only (as in weekly adherence). */
+  done: number;
+  planned: number;
+  pct: number | null;
+  minutes: number;
+  avgComfort: number | null;
+  highComfort: number;
+  avgPain: number | null;
+  highPain: number;
+}
+
+/** Figures for the last `days` days up to `now` (today included). */
+export function periodSummary(
+  sessions: SessionRecord[],
+  plan: Plan | null,
+  days: number,
+  now: number,
+  limits: { comfort: number; pain: number },
+): PeriodSummary {
+  const from = addDays(now, -(days - 1));
+  const today = startOfDay(now);
+  const inPeriod = sessions.filter((s) => s.startedAt >= from && s.startedAt <= now);
+  let done = 0;
+  let planned = 0;
+  if (plan) {
+    const byDay = sessionsByDay(inPeriod);
+    const planStart = startOfDay(plan.startedAt);
+    for (let d = 0; d < days; d++) {
+      const day = addDays(from, d);
+      if (day < planStart || day > today || !isExerciseDay(plan, day)) continue;
+      const doneThatDay = Math.min(plan.sessionsPerDay, doneOnDay(byDay.get(dayKey(day)), plan));
+      planned += day === today ? doneThatDay : plan.sessionsPerDay;
+      done += doneThatDay;
+    }
+  }
+  const comfort = inPeriod.filter((s) => s.comfort !== null).map((s) => s.comfort as number);
+  const pain = inPeriod.filter((s) => s.prePain !== null).map((s) => s.prePain as number);
+  const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+  return {
+    from,
+    to: now,
+    sessions: inPeriod,
+    done,
+    planned,
+    pct: planned ? Math.round((done / planned) * 100) : null,
+    minutes: Math.round(inPeriod.reduce((sum, s) => sum + s.activeSec, 0) / 60),
+    avgComfort: avg(comfort),
+    highComfort: comfort.filter((c) => c >= limits.comfort).length,
+    avgPain: avg(pain),
+    highPain: pain.filter((p) => p >= limits.pain).length,
+  };
+}
+

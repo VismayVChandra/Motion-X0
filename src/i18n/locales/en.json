@@ -119,7 +119,10 @@
     "latest": "Latest",
     "score": "Score",
     "advisory": "Advisory level ({level})",
-    "atOrAbove": "At or above {level}"
+    "atOrAbove": "At or above {level}",
+    "painSummary": "Pain scores before the last {n} sessions: {list}.",
+    "painScore": "Pain",
+    "painLimit": "Pain limit ({level})"
   },
   "connect": {
     "title": "Connect to your MOTION-X",
@@ -456,7 +459,8 @@
     "dir_backward": "Backward",
     "dir_alternate": "Alternate",
     "alternateEvery": "Switch direction every",
-    "alternateAria": "Switch every {n} minutes"
+    "alternateAria": "Switch every {n} minutes",
+    "painSub": "Last {n} sessions · 7-day average {avg}"
   },
   "history": {
     "title": "History",
@@ -490,7 +494,9 @@
     "noScores": "No comfort scores yet.",
     "all": "All sessions",
     "tapForReport": "Tap a session for its printable report.",
-    "showing": "Showing the latest {n} of {total}."
+    "showing": "Showing the latest {n} of {total}.",
+    "pain": "Pain before sessions",
+    "painSub": "0 is no pain, 10 the worst"
   },
   "report": {
     "open": "Open report",
@@ -630,5 +636,57 @@
   "battery": {
     "aria": "Battery {n} percent",
     "label": "Battery"
+  },
+  "backup": {
+    "title": "Backup",
+    "desc": "Save sessions, the plan and settings to a file, to move to a new phone or keep safe.",
+    "save": "Save a backup",
+    "restore": "Restore a backup",
+    "saved": "Backup file saved to Downloads.",
+    "invalid": "That file is not a MOTION-X backup.",
+    "confirm": "Replace everything on this phone with the backup ({n} sessions, plan for {name})?",
+    "restored": "Backup restored: {n} sessions."
+  },
+  "caregiver": {
+    "title": "Caregiver",
+    "desc": "A family member or caregiver to call from the session screens.",
+    "name": "Name",
+    "phone": "Phone number",
+    "call": "Call caregiver",
+    "callName": "Call {name}"
+  },
+  "pin": {
+    "cardTitle": "Therapist PIN",
+    "on": "On",
+    "off": "Not set",
+    "cardOn": "The therapist view asks for the PIN, so the patient cannot change the plan, its locks or the maximum speed.",
+    "cardOff": "Without a PIN, anyone using this phone can open the therapist view and change the plan.",
+    "setTitle": "Set a PIN",
+    "change": "Change PIN",
+    "remove": "Remove PIN",
+    "setText": "4 to 6 digits. Keep it to yourself; it is not shown again.",
+    "enterTitle": "Therapist PIN",
+    "enterText": "Enter the PIN to open the therapist view.",
+    "label": "PIN",
+    "invalid": "Enter 4 to 6 digits",
+    "wrong": "That PIN is not correct",
+    "open": "Open",
+    "save": "Save PIN"
+  },
+  "summary": {
+    "open": "Progress summary",
+    "title": "Progress summary",
+    "period": "{from} to {to}",
+    "sessions": "Sessions",
+    "doneOf": "{done} of {planned} planned ({pct}%)",
+    "minutes": "Exercise time",
+    "avgComfort": "Average comfort (1–10)",
+    "avgPain": "Average pain before sessions (0–10)",
+    "atOrAbove": "{n} at or above {level}",
+    "currentPlan": "Plan today",
+    "steps": "stepped up {n} of {of} times",
+    "share": "Send summary",
+    "copyText": "Text to copy into a message",
+    "shareText": "MOTION-X progress for {name}, {from} to {to}: {done} of {planned} planned sessions ({pct}%), {min} min of exercise, average comfort {comfort}/10, average pain before sessions {pain}/10."
   }
 }

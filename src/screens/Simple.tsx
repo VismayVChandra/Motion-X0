@@ -6,6 +6,7 @@ import { clampChoice, sessionConfigFor } from '../session/prescription';
 import { useState } from 'preact/hooks';
 import { todaysPlan } from '../store/activePlan';
 import { PainCheck } from '../ui/PainCheck';
+import { CallCaregiver } from '../ui/CallCaregiver';
 import { settingsStore } from '../store/settings';
 import { Icon } from '../ui/Icon';
 import { mmss } from '../ui/format';
@@ -139,6 +140,7 @@ function SimpleControl() {
           {t('simple.stop')}
         </button>
       )}
+      <CallCaregiver big />
     </section>
   );
 }

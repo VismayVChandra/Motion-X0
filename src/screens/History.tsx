@@ -1,10 +1,10 @@
 import { signal } from '@preact/signals';
 import { t, tn } from '../i18n';
-import { comfortTrend, dailyMinutes, streaks, weeklyAdherence } from '../progress/stats';
+import { comfortTrend, painTrend, dailyMinutes, streaks, weeklyAdherence } from '../progress/stats';
 import { hrefFor } from '../router';
 import { planStore } from '../store/plan';
 import { sessionStore } from '../store/sessions';
-import { BarChart, ComfortLineChart } from '../ui/charts';
+import { BarChart, ComfortLineChart, PainLineChart } from '../ui/charts';
 import { Icon } from '../ui/Icon';
 import { Seg } from '../ui/controls';
 import { shortDate, weekdayNarrow } from '../ui/format';
@@ -49,6 +49,7 @@ export function History() {
   const st = streaks(sessions, plan);
   const adherence = plan ? weeklyAdherence(sessions, plan, range.value === 'week' ? 4 : 8) : [];
   const comfort = comfortTrend(sessions, range.value === 'week' ? 10 : 30);
+  const pain = painTrend(sessions, 10);
   const all = sessions.slice(-20).reverse();
   const rangeText = range.value === 'week' ? t('history.last7') : t('history.last30');
 
@@ -78,6 +79,11 @@ export function History() {
           </span>
         </div>
       </div>
+
+      <a class="btn btn-secondary btn-block" href={hrefFor('summary', '7')}>
+        <Icon name="fileText" />
+        {t('summary.open')}
+      </a>
 
       <section class="card" aria-labelledby="min-title">
         <div class="chart-head">
@@ -141,6 +147,18 @@ export function History() {
         </div>
         {comfort.length ? <ComfortLineChart points={comfort} /> : <p class="muted">{t('history.noScores')}</p>}
       </section>
+
+      {pain.length > 0 && (
+        <section class="card" aria-labelledby="pain-h-title">
+          <div class="chart-head">
+            <div>
+              <h2 id="pain-h-title">{t('history.pain')}</h2>
+              <p>{t('history.painSub')}</p>
+            </div>
+          </div>
+          <PainLineChart points={pain} limit={plan?.painLimit ?? 7} />
+        </section>
+      )}
 
       <section class="stack" style={{ gap: '8px' }} aria-labelledby="all-title">
         <h2 id="all-title">{t('history.all')}</h2>
