@@ -1092,9 +1092,9 @@ static void updateTelemetry(uint32_t dtMs) {
   } else {
     rpmAvailable = false;
   }
-  float v;
-  if (sens.current && ina219::readBusVoltage(v) && v > 3.0f) {
-    batteryStep(batteryAvailable ? batteryV * 0.7f + v * 0.3f : v, millis());  // INA219: no divider needed
+  float busV;
+  if (sens.current && ina219::readBusVoltage(busV) && busV > 3.0f) {
+    batteryStep(batteryAvailable ? batteryV * 0.7f + busV * 0.3f : busV, millis());  // INA219: no divider needed
     return;
   }
 #if USE_BATTERY
