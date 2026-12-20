@@ -1,7 +1,7 @@
 /** Speed level. 0 = stop, 1..3 = speed levels (matches the IR remote mapping). */
 export type Level = 0 | 1 | 2 | 3;
 
-export type FaultCode = 'estop' | 'heartbeat_timeout' | 'esc_not_armed' | 'battery_low' | 'stalled' | (string & {});
+export type FaultCode = 'estop' | 'heartbeat_timeout' | 'esc_not_armed' | 'battery_low' | 'stalled' | 'overload' | (string & {});
 
 export type ControlSource = 'app' | 'ir' | 'keypad' | 'none';
 
@@ -29,6 +29,16 @@ export interface Calibration {
   custom: boolean;
 }
 
+/** Sensors in use (firmware 0.12). */
+export interface SensorState {
+  /** Speed sensor on the crank, switched on in the app. */
+  speed: boolean;
+  /** INA219 current sensor found. */
+  current: boolean;
+  /** Resistance detection on (needs the current sensor). */
+  resist: boolean;
+}
+
 /** App → device commands (see docs/protocol.md). */
 export type Command =
   | { cmd: 'set_speed'; level: Level; dir?: Direction }
@@ -42,7 +52,8 @@ export type Command =
   | { cmd: 'cal_pulse'; us: number }
   | { cmd: 'cal_save'; fwd: [number, number, number]; rev: [number, number, number]; db: [number, number] }
   | { cmd: 'cal_end' }
-  | { cmd: 'cal_reset' };
+  | { cmd: 'cal_reset' }
+  | { cmd: 'set_sensors'; speed?: boolean; resist?: boolean };
 
 /** Device state as used inside the app (camelCase; the wire format is snake_case). */
 export interface DeviceState {
@@ -76,6 +87,12 @@ export interface DeviceState {
   calUs: number | null;
   /** Calibration in use; null for firmware before 0.10. */
   calib: Calibration | null;
+  /** Sensors in use; null for firmware before 0.12. */
+  sensors: SensorState | null;
+  /** Speed-sensor pulses since the machine started (to test the sensor); null before 0.12. */
+  pulses: number | null;
+  /** Resistance episodes since the machine started (the app counts them per session); null before 0.12. */
+  resistN: number | null;
 }
 
 /** Transport status, separate from what the device reports. */

@@ -45,6 +45,12 @@ export interface SessionResult {
   mode: 'demo' | 'device';
   /** Pain score 0-10 before the session, or null if not asked. */
   prePain: number | null;
+  /** Times the machine felt the leg resist and slowed down or stopped (needs the current sensor). */
+  resistEvents?: number;
+  /** Average motor current while moving, in amps; null without a current sensor. */
+  avgCurrent?: number | null;
+  /** Cycles counted by the speed sensor (true) or estimated from the speed level (false). */
+  measured?: boolean;
 }
 
 /** What the runner needs from the device controller (lets tests pass a fake). */
@@ -57,6 +63,8 @@ export interface SessionDevice {
 }
 
 export const TICK_MS = 250;
+/** After the machine slowed down because the leg resisted, stay at that speed this long. */
+export const RESIST_HOLD_MS = 60_000;
 /** After commanding a level, wait this long before trusting the device's reported target. */
 export const COMMAND_GRACE_MS = 1500;
 /** Longest gap counted as exercise time (e.g. after the browser throttled timers). */
@@ -82,6 +90,10 @@ export class SessionRunner {
   readonly result = signal<SessionResult | null>(null);
   /** Direction the session is asking for right now. */
   readonly direction = signal<Direction>('fwd');
+  /** Resistance episodes in this session (counted by the machine). */
+  readonly resistEvents = signal(0);
+  /** Until when the session stays at a lower speed after resistance (ms timestamp), else 0. */
+  readonly easedUntil = signal(0);
 
   readonly plannedMs = computed(() => (this.config.value?.durationSec ?? 0) * 1000);
   readonly remainingMs = computed(() => Math.max(0, this.plannedMs.value - this.activeMs.value));
@@ -98,6 +110,11 @@ export class SessionRunner {
   private lastCommanded: Level | null = null;
   private lastDir: Direction = 'fwd';
   private commandedAt = 0;
+  private resistBase: number | null = null;
+  private easedLevel: Level = 0;
+  private currentSum = 0;
+  private currentMs = 0;
+  private measured = false;
 
   constructor(
     private readonly device: SessionDevice,
@@ -120,6 +137,11 @@ export class SessionRunner {
     this.schedule.value = buildSchedule(config.pattern, config.durationSec, config.level, config.sets);
     this.activeMs.value = 0;
     this.cycles.value = 0;
+    this.resistEvents.value = 0;
+    this.easedUntil.value = 0;
+    this.resistBase = null;
+    this.currentSum = this.currentMs = 0;
+    this.measured = false;
     this.result.value = null;
     this.pauseReason.value = null;
     this.startedAt = Date.now();
@@ -204,7 +226,28 @@ export class SessionRunner {
       return;
     }
 
-    if (st?.running) this.cycles.value = this.cycles.peek() + cyclesFor(st.rpm, st.level, dt);
+    if (st?.running) {
+      this.cycles.value = this.cycles.peek() + cyclesFor(st.rpm, st.level, dt);
+      if (st.rpm !== null) this.measured = true;
+      if (st.current !== null) {
+        this.currentSum += st.current * dt;
+        this.currentMs += dt;
+      }
+    }
+    // The machine counts resistance episodes; a new one means it slowed down (or stopped).
+    if (st?.resistN != null) {
+      this.resistBase ??= st.resistN;
+      const n = st.resistN - this.resistBase;
+      if (n > this.resistEvents.peek()) {
+        this.resistEvents.value = n;
+        if (st.targetLevel > 0) {
+          this.easedLevel = st.targetLevel;
+          this.easedUntil.value = now + RESIST_HOLD_MS;
+          this.lastCommanded = st.targetLevel; // do not undo the machine's slow-down
+          this.commandedAt = now;
+        }
+      }
+    }
     const active = this.activeMs.peek() + dt;
     this.activeMs.value = Math.min(active, this.plannedMs.peek());
     if (active >= this.plannedMs.peek()) {
@@ -212,7 +255,10 @@ export class SessionRunner {
       return;
     }
 
-    const desired = phaseAt(this.schedule.peek(), active / 1000).phase.level;
+    const planned = phaseAt(this.schedule.peek(), active / 1000).phase.level;
+    const eased = now < this.easedUntil.peek() && planned > 0;
+    if (!eased && this.easedUntil.peek()) this.easedUntil.value = 0;
+    const desired = (eased ? Math.min(planned, this.easedLevel) : planned) as Level;
     const cfg = this.config.peek();
     const dir = directionAt(cfg?.direction, cfg?.alternateSec, active);
     this.direction.value = dir;
@@ -256,6 +302,9 @@ export class SessionRunner {
       endReason: reason,
       mode: this.device.kind.peek() === 'real' ? 'device' : 'demo',
       prePain: typeof cfg.prePain === 'number' ? cfg.prePain : null,
+      resistEvents: this.resistEvents.peek(),
+      avgCurrent: this.currentMs > 0 ? Math.round((this.currentSum / this.currentMs) * 100) / 100 : null,
+      measured: this.measured,
     };
     this.result.value = result;
     this.pauseReason.value = null;

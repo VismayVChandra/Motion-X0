@@ -19,8 +19,8 @@
 // ---------------------------------------------------------------- Pins (CHANGE to match your wiring)
 #define PIN_ESC      18   // ESC signal wire (servo-style PWM)
 #define PIN_IR       14   // IR receiver OUT pin (e.g. VS1838B / TSOP38238). 14 = the working prototype wiring
-#define PIN_HALL     27   // optional hall sensor on the crank (open-collector, active LOW)
-#define PIN_I2C_SDA  21   // I2C bus: 16x2 LCD backpack, optional INA219 current sensor
+#define PIN_HALL     27   // speed sensor OUT (FC-51 IR sensor, LM393 slotted sensor or hall; active LOW)
+#define PIN_I2C_SDA  21   // I2C bus: 16x2 LCD backpack, INA219 current sensor
 #define PIN_I2C_SCL  22
 
 // ---------------------------------------------------------------- ESC pulse widths (CALIBRATE)
@@ -71,21 +71,38 @@ static const uint16_t LEVEL_PULSE_REV_US[4] = {
 #define IR_KEY_2  0x18    // level 2
 #define IR_KEY_3  0x5E    // level 3
 
-// ---------------------------------------------------------------- Optional telemetry
-// Set to 1 only when the sensor is fitted. When 0 the app receives "null" and estimates.
-// Speed sensor: a hall sensor + magnet, or the LM393 slotted optical sensor (FC-33) with a
-// slotted disc on the crank. Power the LM393 board from 3.3 V (its output must not exceed 3.3 V).
-#ifndef USE_HALL_RPM
-#define USE_HALL_RPM   0
-#endif
-#define HALL_PULSES_PER_REV 1       // magnets on the crank, or slots in the disc
-#define HALL_DEBOUNCE_US   2000     // ignore pulses closer than this (bounce / noise)
+// ---------------------------------------------------------------- Speed sensor (firmware 0.12)
+// FC-51 IR sensor facing a white mark on the crank (or an LM393 slotted sensor / hall sensor).
+// Power it from 3.3 V: its output must not exceed 3.3 V. It is switched ON in the app (Settings ->
+// Machine setup -> Sensors) once fitted, so the same firmware works on machines without one.
+#define HALL_PULSES_PER_REV 1       // marks on the crank (slots in the disc, magnets)
+#define SPEED_MIN_PULSE_MS 150      // ignore pulses closer than this (edge flicker; allows up to 400 rpm)
 // Jam stop (needs the speed sensor): the motor is driven but the crank does not turn for this
 // long -> output cut at once, fault "stalled". A deliberate speed key or the app clears it.
 #define STALL_STOP         1
 #define STALL_TIMEOUT_MS   3000
 
+// ---------------------------------------------------------------- Current sensor: INA219 (firmware 0.12)
+// Found automatically on the I2C bus (no setting). Wired in the battery + line to the ESC:
+// battery + -> VIN+, VIN- -> ESC +. Also gives the battery voltage (no divider needed).
+#define INA219_SHUNT_OHMS  0.1f     // the blue/purple module's "R100" resistor; 0.01f if you fit R010
+#define CURRENT_LIMIT_A    3.0f     // hard limit: above this for CURRENT_LIMIT_MS -> cut at once ("overload")
+                                    // (0.1 ohm module measures up to 3.2 A; raise with a 0.01 ohm shunt)
+#define CURRENT_LIMIT_MS   300
+// Resistance detection: the motor's normal current at each speed is learned in the first seconds
+// at that speed. If the current rises above max(normal x RESIST_FACTOR, normal + RESIST_MARGIN_A):
+//   for RESIST_SOFT_MS -> one level slower (an event is logged for the therapist);
+//   for RESIST_STOP_MS -> stop (fault "overload"; a deliberate speed request clears it).
+// Can be switched off in the app.
+#define RESIST_FACTOR      1.6f
+#define RESIST_MARGIN_A    0.30f
+#define RESIST_SOFT_MS     400
+#define RESIST_STOP_MS     2000
+#define RESIST_LEARN_MS    1000     // ignore the first second at a new speed (settling)
+#define RESIST_LEARN_N     20       // samples (every 100 ms) to learn a speed's normal current
+
 // ---------------------------------------------------------------- Battery (optional)
+// Not needed with the INA219, which measures the battery voltage itself.
 // Fit a divider: battery + -- 100k --+-- 27k -- battery - (ESP32 GND), the middle to PIN_BATTERY.
 // 12.6 V (full 3S) gives 2.68 V at the pin, inside the ESP32's 3.3 V.
 #ifndef USE_BATTERY
@@ -107,9 +124,6 @@ static const uint16_t LEVEL_PULSE_REV_US[4] = {
 #define ESC_DEADBAND_US    65       // pulse above stop where the motor just starts turning (calibrate); also
                                     // where every ramp from stop begins, so the speed-up is gradual
 
-#ifndef USE_INA219
-#define USE_INA219     0            // needs the "Adafruit INA219" library when enabled
-#endif
 
 // ---------------------------------------------------------------- On-machine panel: 16x2 LCD + 4x4 keypad
 // Both are optional: with nothing connected the firmware simply finds no LCD and no key presses.

@@ -111,6 +111,12 @@ export function parseCommand(raw: string): Command | null {
     case 'cal_end':
     case 'cal_reset':
       return { cmd: msg.cmd };
+    case 'set_sensors': {
+      const out: Command = { cmd: 'set_sensors' };
+      if (typeof msg.speed === 'boolean') out.speed = msg.speed;
+      if (typeof msg.resist === 'boolean') out.resist = msg.resist;
+      return out;
+    }
     case 'cal_pulse':
       if (typeof msg.us !== 'number' || !Number.isInteger(msg.us) || msg.us < 1000 || msg.us > 2000) return null;
       return { cmd: 'cal_pulse', us: msg.us };
@@ -178,6 +184,16 @@ export function parseDeviceMessage(raw: string): DeviceState | null {
     calActive: msg.cal_active === true,
     calUs: msg.cal_active === true && typeof msg.cal_us === 'number' && Number.isFinite(msg.cal_us) ? Math.round(msg.cal_us) : null,
     calib: parseCalibration(msg.cal),
+    sensors:
+      msg.sensors && typeof msg.sensors === 'object'
+        ? {
+            speed: (msg.sensors as Record<string, unknown>).speed === true,
+            current: (msg.sensors as Record<string, unknown>).current === true,
+            resist: (msg.sensors as Record<string, unknown>).resist === true,
+          }
+        : null,
+    pulses: typeof msg.pulses === 'number' && Number.isInteger(msg.pulses) && msg.pulses >= 0 ? msg.pulses : null,
+    resistN: typeof msg.resist_n === 'number' && Number.isInteger(msg.resist_n) && msg.resist_n >= 0 ? msg.resist_n : null,
   };
 }
 
@@ -204,5 +220,8 @@ export function encodeState(state: DeviceState): string {
     cal_active: state.calActive,
     cal_us: state.calUs,
     cal: state.calib,
+    sensors: state.sensors,
+    pulses: state.pulses,
+    resist_n: state.resistN,
   });
 }

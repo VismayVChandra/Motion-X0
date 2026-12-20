@@ -8,6 +8,7 @@ import { hrefFor } from '../router';
 import { settingsStore } from '../store/settings';
 import { Icon } from '../ui/Icon';
 import { openTherapistView } from '../ui/PinGate';
+import { Switch } from '../ui/controls';
 import { levelName } from '../ui/session-bits';
 
 /** Machine setup: speed calibration and updates over Wi-Fi. Therapist (PIN) only, when a PIN is set. */
@@ -39,6 +40,7 @@ export function Machine() {
         <p class="muted">{t('machine.lead')}</p>
       </div>
       <SpeedsCard />
+      <SensorsCard />
       <WifiCard />
       <UpdateCard />
     </section>
@@ -104,6 +106,76 @@ function SpeedsCard() {
           <Icon name="rotateCcw" />
           {t('machine.reset')}
         </button>
+      )}
+    </section>
+  );
+}
+
+/** Speed sensor (switched on here once fitted), current sensor (found by itself), resistance detection. */
+function SensorsCard() {
+  const st = device.state.value;
+  const connected = device.link.value === 'connected';
+  const sn = st?.sensors ?? null;
+  const set = (patch: { speed?: boolean; resist?: boolean }) => device.send({ cmd: 'set_sensors', ...patch });
+  return (
+    <section class="card" aria-labelledby="sensors-title">
+      <h2 id="sensors-title">{t('sensors.title')}</h2>
+      {!connected ? (
+        <p class="muted">{t('machine.connectFirst')}</p>
+      ) : !sn ? (
+        <p class="muted">{t('sensors.needFirmware')}</p>
+      ) : (
+        <>
+          <div class="set-row first">
+            <div class="set-left">
+              <span class="set-ic">
+                <Icon name="zap" />
+              </span>
+              <div>
+                <strong>{t('sensors.current')}</strong>
+                <span class="desc">
+                  {sn.current
+                    ? t('sensors.currentFound', {
+                        a: st?.current != null ? st.current.toFixed(2) : '–',
+                        v: st?.batteryV != null ? st.batteryV.toFixed(1) : '–',
+                      })
+                    : t('sensors.currentMissing')}
+                </span>
+              </div>
+            </div>
+            <span class={`badge ${sn.current ? 'ok' : 'neutral'}`}>{sn.current ? t('sensors.found') : t('sensors.notFound')}</span>
+          </div>
+          <div class="set-row">
+            <div class="set-left">
+              <span class="set-ic">
+                <Icon name="activity" />
+              </span>
+              <div>
+                <strong>{t('sensors.resist')}</strong>
+                <span class="desc">{sn.current ? t('sensors.resistDesc') : t('sensors.resistNeeds')}</span>
+              </div>
+            </div>
+            <Switch checked={sn.resist && sn.current} label={t('sensors.resist')} onChange={(v) => sn.current && set({ resist: v })} />
+          </div>
+          <div class="set-row">
+            <div class="set-left">
+              <span class="set-ic">
+                <Icon name="gauge" />
+              </span>
+              <div>
+                <strong>{t('sensors.speed')}</strong>
+                <span class="desc">{t('sensors.speedDesc')}</span>
+              </div>
+            </div>
+            <Switch checked={sn.speed} label={t('sensors.speed')} onChange={(v) => set({ speed: v })} />
+          </div>
+          <div class="card-tonal" role="status" aria-live="polite">
+            <Icon name="rotateCw" />
+            <span>
+              <strong>{t('sensors.pulses', { n: st?.pulses ?? 0 })}</strong> {t('sensors.pulsesHint')}
+            </span>
+          </div>
+        </>
       )}
     </section>
   );

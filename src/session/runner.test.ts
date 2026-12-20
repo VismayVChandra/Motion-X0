@@ -237,6 +237,9 @@ describe('SessionRunner with a device that is still arming', () => {
       calActive: false,
       calUs: null,
       calib: null,
+      sensors: null,
+      pulses: null,
+      resistN: null,
     });
     const fake = {
       state,
