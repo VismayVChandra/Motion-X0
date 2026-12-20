@@ -130,7 +130,7 @@ static void onKey(char k, uint32_t now) {
       if (!wasInfo) {
         mode = MODE_WIFI;
         modeStartMs = now;
-        modeUntilMs = now + 12000;
+        modeUntilMs = now + 18000;  // 3 pages of 4 s, shown 1.5 times
       }
       break;
     case 'C':
@@ -204,12 +204,18 @@ static void render(uint32_t now, char *l1, char *l2) {
     return;
   }
   if (mode == MODE_WIFI) {
-    if (((now - modeStartMs) / 4000) % 2 == 0) {  // two pages, 4 s each
+    char other[33], ip[16];
+    const bool joined = homeWifiInfo(other, sizeof other, ip, sizeof ip);
+    const uint32_t page = ((now - modeStartMs) / 4000) % (joined ? 3 : 2);  // 4 s each
+    if (page == 0) {
       snprintf(l1, n, "WiFi: %s", AP_SSID);
       snprintf(l2, n, "Pass: %s", AP_PASSWORD);
-    } else {
+    } else if (page == 1) {
       snprintf(l1, n, "Open in browser");
       snprintf(l2, n, "192.168.4.1");
+    } else {
+      snprintf(l1, n, "On %s", other);  // the home Wi-Fi / phone hotspot it joined
+      snprintf(l2, n, "%s", ip);
     }
     return;
   }

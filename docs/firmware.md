@@ -115,6 +115,16 @@ Set `USE_HALL_RPM 1` and `HALL_PULSES_PER_REV` to the number of slots in your di
 - **Backward:** the app can run the motor backward or alternate direction (the therapist's plan). The motor always ramps to a stop and pauses 1 s before reversing. Calibrate `LEVEL_PULSE_REV_US` in `config.h` with the motor unloaded, the same way as the forward levels (start at 1400 / 1385 / 1375). Some car ESCs only reverse after a stop at neutral, which this pause gives them. For a one-way ESC set `ESC_REVERSIBLE 0`.
 - **Limits on the machine:** the app sends the plan's maximum speed and timer length; the ESP32 stores them (they survive power-off) and applies them to the IR remote and keypad too. The LCD shows `Max level 2 / Set by therapist` when a higher key is pressed, and `Enter 1 to 10` for a longer timer. The serial log shows `[limits] max level 2, keypad timer up to 10 min`.
 
+### Keep the phone's internet: phone hotspot or home Wi-Fi (firmware 0.11)
+
+On the `MOTION-X` Wi-Fi the phone has no internet. In Settings → Machine setup → *Keep the phone's
+internet*, choose the phone's hotspot (turn it on first) or a home Wi-Fi and enter its password.
+The machine joins it as well (MOTION-X stays on as a backup) and shows its address there, for
+example `http://10.71.153.37`; press `B` on the keypad to see it on the LCD. From then on: turn the
+hotspot on, open that address (bookmark it), and the phone keeps its mobile data. Anyone on that
+network can reach the machine, so use your own hotspot or home Wi-Fi. History is kept per address
+in the browser: move it once with Settings → Backup.
+
 ### Updates over Wi-Fi (firmware 0.10)
 
 Once a machine runs firmware 0.10, it never needs the laptop again:

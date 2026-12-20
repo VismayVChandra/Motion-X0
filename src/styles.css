@@ -2888,3 +2888,17 @@ a.set-row {
   gap: 2px;
   min-height: 64px;
 }
+
+.wifi-net {
+  width: 100%;
+  border: 0;
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.wifi-net.on {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}

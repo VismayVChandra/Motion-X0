@@ -2,7 +2,7 @@
  * Firmware this app was released with (must match FW_VERSION in firmware/motionx/motionx.ino; a
  * test checks). The machine-update screen offers an update when the machine reports an older one.
  */
-export const LATEST_FIRMWARE = '0.10.0';
+export const LATEST_FIRMWARE = '0.11.0';
 
 /** Files published with the website for updating a machine over its Wi-Fi (public/machine). */
 export const MACHINE_FILES = {
