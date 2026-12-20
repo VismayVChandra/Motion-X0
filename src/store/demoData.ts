@@ -49,6 +49,10 @@ export function makeSampleData(now = Date.now(), patientName = 'Asha Verma'): { 
       endReason: mins >= 10 ? 'completed' : 'ended_early',
       mode: 'demo',
       prePain: Math.max(0, comfort - 2),
+      // The early stop ("tired") had the leg resist once; the others ran smoothly.
+      resistEvents: mins < 10 ? 1 : 0,
+      avgCurrent: Math.round((1.2 + (comfort - 3) * 0.05) * 100) / 100,
+      measured: true,
       comfort: 11 - comfort, // rows above are written as discomfort (1 = best); stored as comfort (10 = best)
       note,
     };

@@ -48,6 +48,7 @@ function snapshot(runner: SessionRunner): VoiceSnapshot {
     remainingSec: Math.ceil(runner.remainingMs.value / 1000),
     plannedSec: runner.config.value?.durationSec ?? 0,
     dir: runner.direction.value,
+    resistEvents: runner.resistEvents.value,
   };
 }
 

@@ -115,6 +115,47 @@ Set `USE_HALL_RPM 1` and `HALL_PULSES_PER_REV` to the number of slots in your di
 - **Backward:** the app can run the motor backward or alternate direction (the therapist's plan). The motor always ramps to a stop and pauses 1 s before reversing. Calibrate `LEVEL_PULSE_REV_US` in `config.h` with the motor unloaded, the same way as the forward levels (start at 1400 / 1385 / 1375). Some car ESCs only reverse after a stop at neutral, which this pause gives them. For a one-way ESC set `ESC_REVERSIBLE 0`.
 - **Limits on the machine:** the app sends the plan's maximum speed and timer length; the ESP32 stores them (they survive power-off) and applies them to the IR remote and keypad too. The LCD shows `Max level 2 / Set by therapist` when a higher key is pressed, and `Enter 1 to 10` for a longer timer. The serial log shows `[limits] max level 2, keypad timer up to 10 min`.
 
+### Current sensor (INA219) and speed sensor (FC-51): firmware 0.12
+
+**INA219 current sensor** (found automatically at boot; no setting):
+
+| INA219 pin | Connect to |
+|---|---|
+| VCC | ESP32 **3V3** |
+| GND | ESP32 **GND** (the battery − must also be connected to ESP32 GND) |
+| SDA | GPIO **21** (same wire as the LCD's SDA) |
+| SCL | GPIO **22** (same wire as the LCD's SCL) |
+| VIN+ (screw) | **Battery +** (after the main switch) |
+| VIN− (screw) | **ESC + (red power wire)** |
+
+The battery's + wire to the ESC is cut and the INA219 goes in between: all motor current flows
+through VIN+ → VIN−. The module's 0.1 Ω shunt measures up to about 3.2 A: the firmware stops the
+motor above 3 A (`CURRENT_LIMIT_A`). If your motor needs more at normal speeds, replace the shunt
+with a 0.01 Ω (R010) one and set `INA219_SHUNT_OHMS 0.01f` and a higher `CURRENT_LIMIT_A`. The
+INA219 also measures the battery voltage, so the resistor divider (`USE_BATTERY`) is not needed.
+The serial log shows `[sensors] INA219 found at 0x40`; keypad `C` shows volts, % and amps.
+
+**FC-51 IR sensor as the speed sensor**:
+
+| FC-51 pin | Connect to |
+|---|---|
+| VCC | ESP32 **3V3** (not 5 V: the output goes straight to the ESP32) |
+| GND | ESP32 **GND** |
+| OUT | GPIO **27** |
+
+Stick a strip of white tape (about 1 cm wide) on a dark part of the crank (or black tape on a
+light crank), and mount the sensor facing it, 5–10 mm away, where the mark passes once per turn.
+Turn the screw on the sensor until its small light changes only when the mark passes. Then switch
+it on in Settings → Machine setup → Sensors; "Turns counted" there goes up by one per turn of the
+crank by hand. Once on: real rpm, measured cycles and the jam stop.
+
+**Resistance detection** (with the INA219, on by default, can be switched off in the app): the
+firmware learns the motor's normal current at each speed in the first seconds there. If the
+current rises above max(normal × 1.6, normal + 0.3 A) for 0.4 s the motor goes one level slower
+(the session stays at that speed for a minute and the event is logged); if it stays above for
+2 s the motor ramps to a stop (fault `overload`, LCD `Resistance felt`). A deliberate start clears
+it. Thresholds: `RESIST_*` in `config.h`.
+
 ### Keep the phone's internet: phone hotspot or home Wi-Fi (firmware 0.11)
 
 On the `MOTION-X` Wi-Fi the phone has no internet. In Settings → Machine setup → *Keep the phone's

@@ -129,6 +129,12 @@ export class SimDevice implements DeviceClient {
     this.model.simulateJam(Date.now());
   }
 
+  /** Demo tools: the leg resists for a few seconds (shows slowing down, then the resistance stop). */
+  simulateResistance(): void {
+    this.model.simulateResistance(Date.now());
+    this.deviceTick(true);
+  }
+
   pressIr(level: Level): void {
     this.model.command(level === 0 ? { cmd: 'stop' } : { cmd: 'set_speed', level }, Date.now(), 'ir');
     this.deviceTick(true);

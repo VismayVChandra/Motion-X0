@@ -26,6 +26,7 @@ JSON text frames over a WebSocket at `ws://192.168.4.1/ws`. The ESP32 runs its o
 | `{"cmd":"cal_save","fwd":[a,b,c],"rev":[d,e,f],"db":[s,r]}` | Store a calibration (levels 1–3 forward and backward, start offsets) if it passes the rules below, then ramp to stop and leave calibration mode. Invalid values are ignored. |
 | `{"cmd":"cal_end"}` | Leave calibration mode without saving (ramps back to stop). |
 | `{"cmd":"cal_reset"}` | Go back to the factory values in `config.h` (motor stopped, not calibrating). |
+| `{"cmd":"set_sensors","speed":bool,"resist":bool}` | Switch the speed sensor and resistance detection on or off (firmware 0.12; stored on the machine). Either field may be left out. |
 
 Level mapping matches the existing IR remote: `0` = stop, `1` / `2` / `3` = speed levels.
 
@@ -58,6 +59,9 @@ Unknown or malformed messages are ignored. They do **not** count as a heartbeat.
 | `reversible` | bool | The ESC can turn backward (`ESC_REVERSIBLE`). |
 | `cal_active` | bool | Calibration mode. `running` is true while the calibration pulse is away from stop. |
 | `cal_us` | number \| null | Pulse output in calibration mode (µs), else `null`. |
+| `sensors` | object | `{"speed":bool,"current":bool,"resist":bool}` (0.12): speed sensor switched on, INA219 found, resistance detection on. |
+| `pulses` | number | Speed-sensor pulses since start-up, counted even when the sensor is switched off (to test it). |
+| `resist_n` | number | Resistance episodes since start-up (current limit or resistance). The app counts them per session. |
 | `cal` | object | Calibration in use: `{"fwd":[1600,1615,1625],"rev":[1400,1385,1375],"db":[65,65],"custom":false}`. `custom` is false for the factory values. |
 
 Sent about once per second, and immediately after any change (level reached, command accepted, fault set or cleared).
@@ -73,6 +77,7 @@ The app must accept messages that lack `v`, `target_level` or `source` (an older
 | `esc_not_armed` | ESC arming sequence has not finished | Clears itself after arming |
 | `battery_low` | Battery below the cut-off (3.3 V per cell) for 3 s: the motor stopped; speed commands refused | Clears itself once the pack is above 3.5 V per cell for 5 s with the motor stopped |
 | `stalled` | Jam stop (speed sensor fitted): driven but the crank did not turn for 3 s; output cut at once | `reset`, or a deliberate `set_speed` (app, IR remote or keypad) |
+| `overload` | Current above 3 A for 0.3 s (output cut at once), or the leg kept resisting for 2 s (ramped stop). Needs the INA219 | `reset`, or a deliberate `set_speed` (app, IR remote or keypad) |
 
 ## Heartbeat
 

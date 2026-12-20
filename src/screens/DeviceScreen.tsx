@@ -277,14 +277,14 @@ function ControlView({ state }: { state: DeviceState }) {
 
 /** The machine is starting up (ESC arming) or reports another blocking fault. */
 export function NotReadyNotice({ fault }: { fault: string | null }) {
-  if (fault === 'battery_low' || fault === 'stalled') {
+  if (fault === 'battery_low' || fault === 'stalled' || fault === 'overload') {
     return (
       <div class="advisory" role="alert">
         <Icon name={fault === 'battery_low' ? 'battery' : 'triangleAlert'} />
         <div>
           <strong>{t(`device.fault_${fault}`)}</strong>
           <p>{t(`device.fault_${fault}Text`)}</p>
-          {fault === 'stalled' && (
+          {(fault === 'stalled' || fault === 'overload') && (
             <button type="button" class="btn btn-secondary" style={{ marginTop: '8px' }} onClick={() => device.reset()}>
               {t('device.stalledReset')}
             </button>
@@ -482,6 +482,20 @@ function DemoTools() {
         </div>
         <button type="button" class="btn btn-secondary" onClick={() => sim.simulateJam()}>
           {t('demo.jamButton')}
+        </button>
+      </div>
+      <div class="set-row column">
+        <div class="set-left">
+          <span class="set-ic">
+            <Icon name="activity" />
+          </span>
+          <div>
+            <strong>{t('demo.resist')}</strong>
+            <span class="desc">{t('demo.resistDesc')}</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary" onClick={() => sim.simulateResistance()}>
+          {t('demo.resistButton')}
         </button>
       </div>
       <div class="set-row column">

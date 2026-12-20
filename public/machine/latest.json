@@ -1,8 +1,8 @@
 {
-  "fw": "0.11.0",
-  "firmwareBytes": 1149536,
-  "firmwareSha256": "cf155c43d80dc40fc4fa10258903a1807f20dc2ccf43321d7824393982f08f84",
+  "fw": "0.12.0",
+  "firmwareBytes": 1156928,
+  "firmwareSha256": "a12a9173b09fef0c491645b7fe84fa93347372b8e4a872794a2495f47848a64b",
   "appBytes": 1441792,
-  "appSha256": "d09cdd00558cb82ffff80bf53dbe95521bf1e7038b7e18dcfd3843341e234def",
-  "built": "2026-12-19"
+  "appSha256": "219587c369b382a87c37987c1442491b028a1330ad05ee340f4f37f2ebe76d69",
+  "built": "2026-12-20"
 }

@@ -194,7 +194,9 @@
     "fault_stalled": "Motor blocked: stopped for safety",
     "fault_stalledText": "The motor was driven but the pedal did not turn. Check that nothing is caught and the patient is comfortable before starting again.",
     "stalledReset": "Checked: allow starting again",
-    "reversing": "Reversing: the motor slows to a stop, pauses, then turns the other way."
+    "reversing": "Reversing: the motor slows to a stop, pauses, then turns the other way.",
+    "fault_overload": "Leg resisted: stopped for safety",
+    "fault_overloadText": "The motor had to push much harder than usual, so the machine stopped. Check that the patient is comfortable and nothing is caught before starting again."
   },
   "demo": {
     "title": "Demo tools",
@@ -210,7 +212,10 @@
     "batteryFull": "Charged (12.1 V)",
     "jam": "Jam stop",
     "jamDesc": "With a speed sensor, the machine cuts the motor if the pedal stops turning.",
-    "jamButton": "Simulate a jam"
+    "jamButton": "Simulate a jam",
+    "resist": "Resistance detection",
+    "resistDesc": "With the current sensor, the machine slows down when the leg resists, and stops if it keeps resisting.",
+    "resistButton": "Simulate the leg resisting"
   },
   "lost": {
     "title": "Connection lost: motor stopped",
@@ -357,7 +362,8 @@
     "dirBackward": "Moving backward, as prescribed.",
     "dirAlternate": "Now {now}. Direction changes every {every}; the motor stops briefly first.",
     "dirFwd": "forward",
-    "dirRev": "backward"
+    "dirRev": "backward",
+    "eased": "The leg resisted, so the machine slowed down. It stays at this speed for a minute, then returns to the plan."
   },
   "done": {
     "none": "No session to review",
@@ -536,7 +542,11 @@
     "reviewedBy": "Reviewed by:",
     "footer": "MOTION-X app {v}.",
     "prePain": "Pain before session",
-    "prePainValue": "{n} / 10"
+    "prePainValue": "{n} / 10",
+    "cyclesMeasured": "measured",
+    "cyclesEstimated": "estimated",
+    "avgCurrent": "Average motor current",
+    "resist": "Resistance events"
   },
   "simple": {
     "title": "Simple mode",
@@ -562,7 +572,8 @@
     "estop": "Emergency stop.",
     "rest": "Rest. The motor stops.",
     "nextSet": "Next set.",
-    "direction": "Changing direction. The motor stops first."
+    "direction": "Changing direction. The motor stops first.",
+    "resist": "The leg resisted. Slowing down."
   },
   "error": {
     "title": "Something went wrong on this screen",
@@ -959,5 +970,21 @@
     "openThere": "Open the app at {url}",
     "howToUse": "Next time: connect the phone to that network (or turn on its hotspot) and open {url}. Bookmark it. Press B on the machine to see the address.",
     "dataNote": "The browser keeps history and the plan separately for each address. To move them, use Settings → Backup: save here, restore at the new address."
+  },
+  "sensors": {
+    "title": "Sensors",
+    "needFirmware": "Sensors need firmware 0.12 or newer. Update the machine below.",
+    "current": "Current sensor (INA219)",
+    "currentFound": "Now {a} A · battery {v} V",
+    "currentMissing": "Not found. Check the wiring: VCC to 3.3 V, GND, SDA to GPIO 21, SCL to GPIO 22. Restart the machine after connecting it.",
+    "found": "Found",
+    "notFound": "Not found",
+    "resist": "Resistance detection",
+    "resistDesc": "Slows down when the leg resists, stops if it keeps resisting. Logged for the therapist.",
+    "resistNeeds": "Needs the current sensor.",
+    "speed": "Speed sensor fitted",
+    "speedDesc": "Real pedal speed, counted cycles and the jam stop. Switch on only once the sensor is fitted.",
+    "pulses": "Turns counted: {n}.",
+    "pulsesHint": "To test, turn the crank slowly by hand: this goes up by 1 each turn. If not, adjust the screw on the sensor until its light blinks as the mark passes."
   }
 }

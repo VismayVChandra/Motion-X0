@@ -15,6 +15,10 @@ import {
 import { LATEST_FIRMWARE } from './firmware';
 import type { Calibration, Command, ControlSource, DeviceState, Direction, FaultCode, Level } from './types';
 
+/** Resistance detection and current limit: same values as firmware config.h. */
+export const RESIST = { factor: 1.6, marginA: 0.3, softMs: 400, stopMs: 2000, learnMs: 1000, learnN: 20, limitA: 3.0, limitMs: 300 } as const;
+const SAMPLE_MS = 100;
+
 /** The simulated motor's real dead zone (µs from stop), so the calibration wizard can find it. */
 export const SIM_DEADBAND_US = { fwd: 62, rev: 60 } as const;
 
@@ -62,6 +66,13 @@ export class MotorModel {
   private readonly currentSensor: boolean;
   private readonly reversible: boolean;
   private cal: Calibration = { ...FACTORY_CALIBRATION, fwd: [...FACTORY_CALIBRATION.fwd], rev: [...FACTORY_CALIBRATION.rev], db: [...FACTORY_CALIBRATION.db] };
+  /** Sensor switches (firmware: NVS) and the resistance detector's state (firmware: rs). */
+  private speedOn: boolean;
+  private resistOn = true;
+  private pulses = 0;
+  private extraA = 0;
+  private extraUntil = 0;
+  private rs = { base: [[0, 0, 0, 0], [0, 0, 0, 0]], n: [[0, 0, 0, 0], [0, 0, 0, 0]], steadySince: 0, overSince: 0, limitSince: 0, soft: false, events: 0, lastAt: 0 };
   /** Calibration mode, like the firmware's calRun. */
   private calRun = { active: false, exiting: false, target: ESC_STOP_US, out: ESC_STOP_US, side: 0, stoppedSince: 0 };
 
@@ -73,6 +84,7 @@ export class MotorModel {
     this.rpmSensor = options.rpmSensor ?? true;
     this.currentSensor = options.currentSensor ?? true;
     this.reversible = options.reversible ?? true;
+    this.speedOn = this.rpmSensor;
   }
 
   private calAbort(): void {
@@ -114,8 +126,8 @@ export class MotorModel {
         }
         if (this.calRun.active) return; // calibrating: speed keys do nothing
         if (this.fault === 'estop' || this.fault === 'battery_low') return; // latched / battery too low
-        // After a jam stop, a deliberate new speed request (someone checked the machine) clears it.
-        if (this.fault === 'stalled') this.fault = null;
+        // After a jam or resistance stop, a deliberate new speed request (someone checked) clears it.
+        if (this.fault === 'stalled' || this.fault === 'overload') this.fault = null;
         // A deliberate new speed request (app back online, or the IR remote at the machine)
         // clears a heartbeat timeout. The e-stop latch above is never cleared this way.
         if (this.fault === 'heartbeat_timeout') this.fault = null;
@@ -125,6 +137,10 @@ export class MotorModel {
         this.source = source;
         return;
       }
+      case 'set_sensors':
+        if (cmd.speed !== undefined) this.speedOn = cmd.speed && this.rpmSensor;
+        if (cmd.resist !== undefined) this.resistOn = cmd.resist;
+        return;
       case 'cal_start':
         if (source !== 'app' || this.calRun.active || this.output > EPS || this.target > 0 || this.fault !== null) return;
         this.calRun = { active: true, exiting: false, target: ESC_STOP_US, out: ESC_STOP_US, side: 0, stoppedSince: now };
@@ -181,6 +197,91 @@ export class MotorModel {
     }
   }
 
+  /** Demo tools: the leg resists for `ms` (extra motor current), like a spasm. */
+  simulateResistance(now: number, extraA = 0.9, ms = 4000): void {
+    this.tick(now);
+    this.extraA = extraA;
+    this.extraUntil = now + ms;
+  }
+
+  /** Simulated motor current (A): grows with speed, plus any resistance. */
+  private amps(at: number): number {
+    const running = this.output > EPS;
+    return (running ? 0.2 + this.output * 0.9 : 0.05) + (running && at < this.extraUntil ? this.extraA : 0); // 0.5 / 0.8 / 1.1 A
+  }
+
+  private overloadStop(): void {
+    this.output = 0;
+    this.target = 0;
+    this.fault = 'overload';
+    this.rs.overSince = this.rs.limitSince = 0;
+    this.rs.soft = false;
+  }
+
+  /** Same rules as the firmware's resistStep, every 100 ms. */
+  private resistStep(at: number): void {
+    const r = this.rs;
+    if (!this.currentSensor) return;
+    const a = this.amps(at);
+    const driving = this.output > 0.05 && !this.calRun.active && this.fault === null;
+    if (!driving) {
+      r.overSince = r.limitSince = r.steadySince = 0;
+      r.soft = false;
+      return;
+    }
+    if (a > RESIST.limitA) {
+      r.limitSince ||= at;
+      if (at - r.limitSince >= RESIST.limitMs) {
+        r.events++;
+        return this.overloadStop();
+      }
+    } else r.limitSince = 0;
+    if (!this.resistOn) return;
+    const d = this.dir === 'fwd' ? 0 : 1;
+    const steady = this.target > 0 && this.dir === this.targetDir && Math.abs(this.output - this.target / 3) < 0.01;
+    if (steady) r.steadySince ||= at;
+    else r.steadySince = 0;
+    const settled = steady && at - r.steadySince >= RESIST.learnMs;
+    let base = -1;
+    for (let l = this.target; l <= 3; l++) {
+      if (l > 0 && r.n[d][l] >= RESIST.learnN) {
+        base = r.base[d][l];
+        break;
+      }
+    }
+    const learn = () => {
+      const n = r.n[d][this.target];
+      if (n < RESIST.learnN) {
+        r.base[d][this.target] = (r.base[d][this.target] * n + a) / (n + 1);
+        r.n[d][this.target] = n + 1;
+      } else r.base[d][this.target] = r.base[d][this.target] * 0.98 + a * 0.02;
+    };
+    if (base < 0) {
+      if (settled) learn();
+      return;
+    }
+    const threshold = Math.max(base * RESIST.factor, base + RESIST.marginA);
+    if (a > threshold) {
+      r.overSince ||= at;
+      const over = at - r.overSince;
+      if (over >= RESIST.stopMs) {
+        if (!r.soft) r.events++;
+        this.target = 0; // ramp down
+        this.fault = 'overload';
+        r.overSince = 0;
+        r.soft = false;
+      } else if (over >= RESIST.softMs && !r.soft) {
+        r.soft = true;
+        r.events++;
+        if (this.target > 1) this.target = (this.target - 1) as Level;
+      }
+    } else {
+      r.overSince = 0;
+      r.soft = false;
+      if (settled) learn();
+    }
+  }
+
   /** Simulated crank speed for a raw pulse: nothing inside the dead zone, then roughly linear. */
   private calRpm(): number {
     const off = this.calRun.out - ESC_STOP_US;
@@ -233,6 +334,10 @@ export class MotorModel {
 
   private step(dtMs: number, at: number): void {
     this.batteryRules(at);
+    if (at - this.rs.lastAt >= SAMPLE_MS) {
+      this.rs.lastAt = at;
+      this.resistStep(at);
+    }
     if (this.calRun.active) return this.calStep(dtMs, at);
     const active = this.output > EPS || this.target > 0;
     if (this.source === 'app' && active && this.fault === null && at - this.lastAppMsgAt > HEARTBEAT_TIMEOUT_MS) {
@@ -255,6 +360,7 @@ export class MotorModel {
       this.output = 0;
     }
     this.wasRunning = this.output > EPS;
+    this.pulses += ((this.calRun.active ? this.calRpm() : this.rpm()) * dtMs) / 60000; // one mark per turn
   }
 
   private wasRunning = false;
@@ -298,8 +404,8 @@ export class MotorModel {
       level: this.reachedLevel(),
       targetLevel: this.target,
       running,
-      rpm: this.rpmSensor ? Math.round(rpm * 10) / 10 : null,
-      current: this.currentSensor ? Math.round((running ? 0.3 + this.output * 1.5 : 0.05) * 100) / 100 : null,
+      rpm: this.speedOn ? Math.round(rpm * 10) / 10 : null,
+      current: this.currentSensor ? Math.round(this.amps(this.lastTickAt) * 100) / 100 : null,
       fault: this.fault,
       source: this.source,
       dir: this.dir,
@@ -313,6 +419,9 @@ export class MotorModel {
       calActive: this.calRun.active,
       calUs: this.calRun.active ? Math.round(this.calRun.out) : null,
       calib: { ...this.cal, fwd: [...this.cal.fwd], rev: [...this.cal.rev], db: [...this.cal.db] },
+      sensors: { speed: this.speedOn, current: this.currentSensor, resist: this.resistOn },
+      pulses: Math.floor(this.pulses),
+      resistN: this.currentSensor ? this.rs.events : null,
     };
   }
 }

@@ -83,7 +83,7 @@ export function PauseBanner() {
     );
   if (reason === 'device_stopped') {
     const fault = device.state.value?.fault;
-    if (fault === 'battery_low' || fault === 'stalled')
+    if (fault === 'battery_low' || fault === 'stalled' || fault === 'overload')
       return (
         <div class="advisory" role="alert">
           <Icon name="triangleAlert" />
@@ -148,6 +148,12 @@ export function LiveSession() {
       </div>
 
       <PauseBanner />
+      {!paused && runner.easedUntil.value > 0 && (
+        <div class="card-tonal" role="status">
+          <Icon name="info" />
+          <span>{t('live.eased')}</span>
+        </div>
+      )}
       <ProgressRing />
 
       <div class="stats">

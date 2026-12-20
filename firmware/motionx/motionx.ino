@@ -7,7 +7,8 @@
 //  - 2 s heartbeat timeout while the app controls the motor
 //  - IR remote still works: 0 = stop, 1/2/3 = speed levels
 //  - Optional on-machine panel: 16x2 I2C LCD + 4x4 keypad with a session timer (panel.h)
-//  - Optional telemetry: hall-sensor rpm, INA219 current (report null when absent)
+//  - Sensors (0.12): speed sensor on the crank (switched on in the app), INA219 current + battery
+//    (found automatically); jam stop, current limit and resistance detection
 //  - Speed calibration from the app (stored on the machine) and updates over Wi-Fi (/update)
 //
 //  Safety authority lives HERE, not in the app: boot stopped, ramp, timeout, e-stop latch.
@@ -30,22 +31,17 @@
 #include <IRremote.hpp>
 #include "config.h"
 
-#if USE_INA219 || USE_LCD
 #include <Wire.h>
-#endif
 #if USE_LCD
 #include "lcd_i2c.h"
 #endif
-#if USE_INA219
-#include <Adafruit_INA219.h>
-Adafruit_INA219 ina219;
-#endif
+#include "ina219.h"
 
-static const char *FW_VERSION = "0.11.0";
+static const char *FW_VERSION = "0.12.0";
 
 // ---------------------------------------------------------------- Motor state (loop task only)
 enum Source : uint8_t { SRC_NONE, SRC_APP, SRC_IR, SRC_KEYPAD };
-enum Fault : uint8_t { FAULT_NONE, FAULT_ESTOP, FAULT_HEARTBEAT, FAULT_NOT_ARMED, FAULT_BATTERY, FAULT_STALL };
+enum Fault : uint8_t { FAULT_NONE, FAULT_ESTOP, FAULT_HEARTBEAT, FAULT_NOT_ARMED, FAULT_BATTERY, FAULT_STALL, FAULT_OVERLOAD };
 
 struct Motor {
   float output = 0.0f;          // 0..1 (0 = ESC_STOP_US), in the current direction
@@ -67,7 +63,7 @@ static Preferences prefs;
 // AsyncWebServer callbacks run in the async_tcp task, so they only enqueue; loop() applies.
 enum CmdType : uint8_t {
   CMD_SET_SPEED, CMD_STOP, CMD_ESTOP, CMD_RESET, CMD_PING, CMD_SET_LIMITS,
-  CMD_CAL_START, CMD_CAL_PULSE, CMD_CAL_SAVE, CMD_CAL_END, CMD_CAL_RESET
+  CMD_CAL_START, CMD_CAL_PULSE, CMD_CAL_SAVE, CMD_CAL_END, CMD_CAL_RESET, CMD_SET_SENSORS
 };
 struct Cmd {
   CmdType type;
@@ -78,15 +74,23 @@ struct Cmd {
   uint16_t us = 0;    // CAL_PULSE: pulse to drive
   uint16_t pulses[6] = {};  // CAL_SAVE: forward levels 1-3, backward levels 1-3
   uint16_t deadband[2] = {};  // CAL_SAVE: start offset forward, backward
+  int8_t speedSensor = -1;    // SET_SENSORS: 1 on, 0 off, -1 unchanged
+  int8_t resist = -1;
 };
 static QueueHandle_t cmdQueue;
 
 // ---------------------------------------------------------------- Telemetry
-#if USE_HALL_RPM
-static volatile uint32_t hallPulses = 0;
+/** Which sensors are in use. The speed sensor and resistance detection are settings (NVS); the
+ *  INA219 is found on the I2C bus at boot. */
+struct Sensors {
+  bool speed = false;     // speed sensor fitted and switched on in the app
+  bool resist = true;     // resistance detection (needs the INA219)
+  bool current = false;   // INA219 found
+} sens;
+static volatile uint32_t hallPulses = 0;       // since the last rpm update
+static volatile uint32_t hallTotal = 0;        // since boot (shown live in the app to test the sensor)
 static volatile uint32_t hallLastUs = 0;
 static volatile uint32_t hallLastPulseMs = 0;  // for the jam stop
-#endif
 static float batteryV = 0;            // filtered pack voltage
 static bool batteryAvailable = false;
 static bool batteryLow = false;       // below the warning level ("Battery low")
@@ -111,6 +115,7 @@ struct Calibration {
   uint16_t deadbandFwd;
   uint16_t deadbandRev;
   bool custom;
+  float refV;  // battery voltage when calibrated: speed compensation keeps these speeds at any charge
 };
 static Calibration cal;
 
@@ -125,7 +130,7 @@ struct CalRun {
 } calRun;
 
 #define CAL_SLEW_US_PER_S 60.0f   // how fast the calibration pulse may change
-#define CAL_BLOB_VERSION 1
+#define CAL_BLOB_VERSION 2   // 2: + battery voltage at calibration (version 1 still loads)
 
 // ---------------------------------------------------------------- ESC output (works on ESP32 core 2.x and 3.x)
 static const uint8_t ESC_RES_BITS = 16;
@@ -180,11 +185,13 @@ static uint32_t outputToUs(float output, int8_t dir) {
   float from = (float)table[lo];
   if (lo == 0) from = (float)ESC_STOP_US + (table[1] >= ESC_STOP_US ? (float)deadband : -(float)deadband);
   float us = from + ((float)table[lo + 1] - from) * frac;
-#if USE_BATTERY && BATTERY_COMPENSATE
+#if BATTERY_COMPENSATE
   // Same speed at any charge: scale the part of the pulse above the ESC's dead zone by
   // reference / actual voltage (a full pack gets a smaller pulse, a low one a larger pulse).
+  // The reference is the voltage the speeds were calibrated at. Needs a battery reading
+  // (INA219 or the divider); without one nothing changes.
   if (batteryAvailable && batteryV > 5.0f) {
-    float k = BATTERY_REF_V / batteryV;
+    float k = cal.refV / batteryV;
     if (k < 0.6f) k = 0.6f;
     if (k > 1.6f) k = 1.6f;
     const float off = us - (float)ESC_STOP_US;
@@ -261,6 +268,7 @@ static void calDefaults() {
   cal.deadbandFwd = ESC_DEADBAND_US;
   cal.deadbandRev = ESC_DEADBAND_US;
   cal.custom = false;
+  cal.refV = BATTERY_REF_V;
 }
 
 /**
@@ -294,21 +302,29 @@ static void calibrationApply(const uint16_t p[6], const uint16_t db[2], bool cus
   cal.custom = custom;
 }
 
-/** Stored layout: version, 6 pulses, 2 dead-zone edges. */
+/** Stored layout: version, 6 pulses, 2 dead-zone edges, battery voltage x 100 (version 2). */
 static void calibrationSave() {
-  uint16_t blob[9] = {CAL_BLOB_VERSION, cal.fwd[1], cal.fwd[2], cal.fwd[3], cal.rev[1], cal.rev[2], cal.rev[3],
-                      cal.deadbandFwd, cal.deadbandRev};
+  uint16_t blob[10] = {CAL_BLOB_VERSION, cal.fwd[1], cal.fwd[2], cal.fwd[3], cal.rev[1], cal.rev[2], cal.rev[3],
+                       cal.deadbandFwd, cal.deadbandRev, (uint16_t)(cal.refV * 100 + 0.5f)};
   prefs.putBytes("cal", blob, sizeof blob);
 }
 
 static void calibrationLoad() {
   calDefaults();
-  uint16_t blob[9] = {};
-  if (prefs.getBytes("cal", blob, sizeof blob) != sizeof blob || blob[0] != CAL_BLOB_VERSION) return;
+  uint16_t blob[10] = {};
+  const size_t got = prefs.getBytes("cal", blob, sizeof blob);
+  const bool v2 = got == sizeof blob && blob[0] == 2;
+  const bool v1 = got == 9 * sizeof(uint16_t) && blob[0] == 1;
+  if (!v1 && !v2) return;
   const uint16_t p[6] = {blob[1], blob[2], blob[3], blob[4], blob[5], blob[6]};
   const uint16_t db[2] = {blob[7], blob[8]};
-  if (calibrationValid(p, db)) calibrationApply(p, db, true);
-  else Serial.println(F("[cal] stored calibration invalid: using config.h values"));
+  if (!calibrationValid(p, db)) {
+    Serial.println(F("[cal] stored calibration invalid: using config.h values"));
+    return;
+  }
+  calibrationApply(p, db, true);
+  const float refV = v2 ? blob[9] / 100.0f : 0;
+  cal.refV = refV >= 6.0f && refV <= 30.0f ? refV : BATTERY_REF_V;
 }
 
 /** Leave calibration mode at once (stop key, e-stop, fault, lost link). */
@@ -357,7 +373,8 @@ static void applyCommand(const Cmd &c, Source from) {
       motor.target = 0;
       break;
     case CMD_RESET:
-      if (!motorRunning() && (motor.fault == FAULT_ESTOP || motor.fault == FAULT_HEARTBEAT || motor.fault == FAULT_STALL)) {
+      if (!motorRunning() && (motor.fault == FAULT_ESTOP || motor.fault == FAULT_HEARTBEAT || motor.fault == FAULT_STALL ||
+                              motor.fault == FAULT_OVERLOAD)) {
         motor.fault = FAULT_NONE;
         Serial.println(F("[motor] fault reset"));
       }
@@ -371,7 +388,7 @@ static void applyCommand(const Cmd &c, Source from) {
       if (calRun.active) break;  // calibrating: speed keys do nothing (0 / D / Stop still stop)
       if (motor.fault == FAULT_ESTOP || motor.fault == FAULT_NOT_ARMED || motor.fault == FAULT_BATTERY) break;  // latched / not ready / battery too low
       // After a jam stop, a deliberate new speed request (someone checked the machine) clears it.
-      if (motor.fault == FAULT_STALL) motor.fault = FAULT_NONE;
+      if (motor.fault == FAULT_STALL || motor.fault == FAULT_OVERLOAD) motor.fault = FAULT_NONE;
       // A deliberate new speed request (app back online, or the IR remote at the machine)
       // clears a heartbeat timeout. The e-stop latch above is never cleared this way.
       if (motor.fault == FAULT_HEARTBEAT) motor.fault = FAULT_NONE;
@@ -422,6 +439,7 @@ static void applyCommand(const Cmd &c, Source from) {
         break;
       }
       calibrationApply(c.pulses, c.deadband, true);
+      cal.refV = batteryAvailable && batteryV > 5.0f ? batteryV : BATTERY_REF_V;  // speeds as felt right now
       calibrationSave();
       Serial.printf("[cal] saved: fwd %u/%u/%u (start +%u)\n", cal.fwd[1], cal.fwd[2], cal.fwd[3], cal.deadbandFwd);
       calRun.target = ESC_STOP_US;  // ramp back to stop, then leave calibration
@@ -432,9 +450,21 @@ static void applyCommand(const Cmd &c, Source from) {
       calRun.target = ESC_STOP_US;
       calRun.exiting = true;
       break;
+    case CMD_SET_SENSORS:
+      if (c.speedSensor >= 0 && (bool)c.speedSensor != sens.speed) {
+        sens.speed = c.speedSensor;
+        prefs.putBool("sens_speed", sens.speed);
+        Serial.printf("[sensors] speed sensor %s\n", sens.speed ? "on" : "off");
+      }
+      if (c.resist >= 0 && (bool)c.resist != sens.resist) {
+        sens.resist = c.resist;
+        prefs.putBool("sens_resist", sens.resist);
+        Serial.printf("[sensors] resistance detection %s\n", sens.resist ? "on" : "off");
+      }
+      break;
     case CMD_CAL_RESET:
       if (calRun.active || motorActive()) break;
-      calDefaults();
+      calDefaults();  // also the reference voltage
       prefs.remove("cal");
       Serial.println(F("[cal] factory values (config.h) restored"));
       break;
@@ -478,6 +508,99 @@ static void calStep(uint32_t dtMs, uint32_t now) {
   }
 }
 
+// ---------------------------------------------------------------- Current limit + resistance detection
+struct Resist {
+  float base[2][4] = {};       // normal current [forward, backward][level], learned per speed
+  uint16_t n[2][4] = {};       // samples learned
+  uint32_t steadySinceMs = 0;  // at the target speed since
+  uint32_t overSinceMs = 0;    // above the resistance threshold since
+  uint32_t limitSinceMs = 0;   // above CURRENT_LIMIT_A since
+  bool soft = false;           // this episode already slowed the motor
+  uint32_t events = 0;         // resistance episodes since boot (the app counts them per session)
+} rs;
+
+static void overloadStop(const char *why) {
+  motor.output = 0;  // cut at once
+  motor.target = 0;
+  motor.fault = FAULT_OVERLOAD;
+  escWriteUs(ESC_STOP_US);
+  rs.overSinceMs = rs.limitSinceMs = 0;
+  rs.soft = false;
+  Serial.printf("[motor] %s -> stopped\n", why);
+}
+
+static void resistLearn(int d, uint8_t lvl, float a) {
+  if (rs.n[d][lvl] < RESIST_LEARN_N) {
+    rs.base[d][lvl] = (rs.base[d][lvl] * rs.n[d][lvl] + a) / (rs.n[d][lvl] + 1);  // running mean
+    rs.n[d][lvl]++;
+  } else {
+    rs.base[d][lvl] = rs.base[d][lvl] * 0.98f + a * 0.02f;  // slow drift (warm-up, battery)
+  }
+}
+
+/** Called with each current reading (every 100 ms) while the INA219 is fitted. */
+static void resistStep(float a, uint32_t now) {
+  const bool driving = motor.output > 0.05f && !calRun.active && motor.fault == FAULT_NONE;
+  if (!driving) {
+    rs.overSinceMs = rs.limitSinceMs = rs.steadySinceMs = 0;
+    rs.soft = false;
+    return;
+  }
+  // Hard limit, always on: protects the motor, the ESC and the sensor itself.
+  if (a > CURRENT_LIMIT_A) {
+    if (!rs.limitSinceMs) rs.limitSinceMs = now ? now : 1;
+    if (now - rs.limitSinceMs >= CURRENT_LIMIT_MS) {
+      rs.events++;
+      return overloadStop("CURRENT LIMIT");
+    }
+  } else {
+    rs.limitSinceMs = 0;
+  }
+  if (!sens.resist) return;
+  const int d = motor.dir > 0 ? 0 : 1;
+  const bool steady = motor.target > 0 && motor.dir == motor.targetDir && fabsf(motor.output - motor.target / 3.0f) < 0.01f;
+  if (steady) {
+    if (!rs.steadySinceMs) rs.steadySinceMs = now ? now : 1;
+  } else {
+    rs.steadySinceMs = 0;
+  }
+  const bool settled = steady && now - rs.steadySinceMs >= RESIST_LEARN_MS;
+  // Normal current: this speed's if learned, else the nearest faster one (a higher threshold).
+  float base = -1;
+  for (int l = motor.target; l <= 3; l++) {
+    if (l > 0 && rs.n[d][l] >= RESIST_LEARN_N) {
+      base = rs.base[d][l];
+      break;
+    }
+  }
+  if (base < 0) {  // still learning this speed
+    if (settled) resistLearn(d, motor.target, a);
+    return;
+  }
+  const float threshold = fmaxf(base * RESIST_FACTOR, base + RESIST_MARGIN_A);
+  if (a > threshold) {
+    if (!rs.overSinceMs) rs.overSinceMs = now ? now : 1;
+    const uint32_t over = now - rs.overSinceMs;
+    if (over >= RESIST_STOP_MS) {
+      if (!rs.soft) rs.events++;
+      motor.target = 0;  // ramp down (not a cut: nothing is caught, the leg is resisting)
+      motor.fault = FAULT_OVERLOAD;
+      rs.overSinceMs = 0;
+      rs.soft = false;
+      Serial.printf("[motor] resistance for %u ms (%.2f A, normal %.2f A) -> stopping\n", (unsigned)over, a, base);
+    } else if (over >= RESIST_SOFT_MS && !rs.soft) {
+      rs.soft = true;
+      rs.events++;
+      if (motor.target > 1) motor.target--;
+      Serial.printf("[motor] resistance (%.2f A, normal %.2f A) -> level %u\n", a, base, motor.target);
+    }
+  } else {
+    rs.overSinceMs = 0;
+    rs.soft = false;
+    if (settled) resistLearn(d, motor.target, a);
+  }
+}
+
 /** Ramp + heartbeat timeout. Called every ~10 ms. */
 static void motorStep(uint32_t dtMs) {
   const uint32_t now = millis();
@@ -499,10 +622,10 @@ static void motorStep(uint32_t dtMs) {
     Serial.println(F("[motor] heartbeat timeout -> stopping"));
   }
 
-#if USE_HALL_RPM && STALL_STOP
+#if STALL_STOP
   // Jam stop: driven above a third of full output, but no crank pulses for STALL_TIMEOUT_MS.
   static uint32_t drivenSinceMs = 0;
-  if (motor.output > 0.3f && motor.fault == FAULT_NONE) {
+  if (sens.speed && motor.output > 0.3f && motor.fault == FAULT_NONE) {
     if (!drivenSinceMs) drivenSinceMs = now ? now : 1;
     const uint32_t lastPulse = hallLastPulseMs > drivenSinceMs ? hallLastPulseMs : drivenSinceMs;
     if (now - lastPulse > STALL_TIMEOUT_MS) {
@@ -549,6 +672,7 @@ static const char *faultName(Fault f) {
     case FAULT_NOT_ARMED: return "esc_not_armed";
     case FAULT_BATTERY: return "battery_low";
     case FAULT_STALL: return "stalled";
+    case FAULT_OVERLOAD: return "overload";
     default: return nullptr;
   }
 }
@@ -576,6 +700,12 @@ static String stateJson() {
   doc["target_dir"] = motor.targetDir > 0 ? "fwd" : "rev";
   doc["max_level"] = motor.maxLevel;
   doc["fw"] = FW_VERSION;
+  JsonObject sn = doc["sensors"].to<JsonObject>();
+  sn["speed"] = sens.speed;
+  sn["current"] = sens.current;
+  sn["resist"] = sens.resist;
+  doc["pulses"] = hallTotal;
+  doc["resist_n"] = rs.events;
   doc["reversible"] = ESC_REVERSIBLE ? true : false;
   doc["cal_active"] = calRun.active;
   if (calRun.active) doc["cal_us"] = (int)(calRun.out + 0.5f);
@@ -645,6 +775,10 @@ static void handleWsText(AsyncWebSocketClient *client, const uint8_t *data, size
     c.type = CMD_SET_LIMITS;
     c.level = (uint8_t)lvl;
     c.maxMin = (uint8_t)mins;
+  } else if (!strcmp(cmd, "set_sensors")) {
+    c.type = CMD_SET_SENSORS;
+    if (doc["speed"].is<bool>()) c.speedSensor = doc["speed"].as<bool>() ? 1 : 0;
+    if (doc["resist"].is<bool>()) c.resist = doc["resist"].as<bool>() ? 1 : 0;
   } else if (!strcmp(cmd, "cal_start")) {
     c.type = CMD_CAL_START;
   } else if (!strcmp(cmd, "cal_end")) {
@@ -924,32 +1058,45 @@ static uint32_t appClientCount() { return ws.count(); }
 #include "panel.h"
 
 // ---------------------------------------------------------------- Telemetry
-#if USE_HALL_RPM
 static void IRAM_ATTR onHallPulse() {
   uint32_t now = micros();
-  if (now - hallLastUs >= HALL_DEBOUNCE_US) {
+  if (now - hallLastUs >= SPEED_MIN_PULSE_MS * 1000UL) {
     hallPulses++;
+    hallTotal++;
     hallLastUs = now;
     hallLastPulseMs = millis();
   }
 }
-#endif
 
+/** Every 100 ms: current (resistance detection needs it often). */
+static void fastTelemetry(uint32_t now) {
+  float a;
+  if (sens.current && ina219::readCurrent(a)) {
+    a = fabsf(a);
+    currentValue = currentAvailable ? currentValue * 0.5f + a * 0.5f : a;  // light smoothing
+    currentAvailable = true;
+    resistStep(currentValue, now);
+  }
+}
+
+/** Every second: speed, battery. */
 static void updateTelemetry(uint32_t dtMs) {
-#if USE_HALL_RPM
   noInterrupts();
   uint32_t pulses = hallPulses;
   hallPulses = 0;
   interrupts();
-  float instant = dtMs ? (pulses * 60000.0f) / (HALL_PULSES_PER_REV * (float)dtMs) : 0;
-  rpmValue = rpmAvailable ? rpmValue * 0.6f + instant * 0.4f : instant;  // light smoothing
-  rpmAvailable = true;
-#else
-  (void)dtMs;
-#endif
-#if USE_INA219
-  if (currentAvailable) currentValue = fabsf(ina219.getCurrent_mA()) / 1000.0f;
-#endif
+  if (sens.speed) {
+    float instant = dtMs ? (pulses * 60000.0f) / (HALL_PULSES_PER_REV * (float)dtMs) : 0;
+    rpmValue = rpmAvailable ? rpmValue * 0.6f + instant * 0.4f : instant;  // light smoothing
+    rpmAvailable = true;
+  } else {
+    rpmAvailable = false;
+  }
+  float busV;
+  if (sens.current && ina219::readBusVoltage(busV) && busV > 3.0f) {
+    batteryStep(batteryAvailable ? batteryV * 0.7f + busV * 0.3f : busV, millis());  // INA219: no divider needed
+    return;
+  }
 #if USE_BATTERY
   uint32_t mv = 0;
   for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(PIN_BATTERY);  // calibrated ADC
@@ -1107,16 +1254,15 @@ void setup() {
   Serial.printf("[cal] %s: fwd %u/%u/%u start +%u, rev %u/%u/%u start -%u\n", cal.custom ? "calibrated" : "factory",
                 cal.fwd[1], cal.fwd[2], cal.fwd[3], cal.deadbandFwd, cal.rev[1], cal.rev[2], cal.rev[3], cal.deadbandRev);
 
-  // 2) Optional sensors.
-#if USE_HALL_RPM
+  // 2) Sensors. The speed input is always watched (the app shows pulses to test it); it is used
+  //    for rpm and the jam stop only once switched on in the app.
+  sens.speed = prefs.getBool("sens_speed", false);
+  sens.resist = prefs.getBool("sens_resist", true);
   pinMode(PIN_HALL, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PIN_HALL), onHallPulse, FALLING);
-  Serial.println(F("[telemetry] hall rpm enabled"));
-#endif
-#if USE_INA219 || USE_LCD
+  Serial.printf("[sensors] speed sensor %s (GPIO %d)\n", sens.speed ? "on" : "off (switch on in the app)", PIN_HALL);
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   Wire.setClock(100000);
-#endif
 #if USE_LCD
   panel::lcdBegin();
 #endif
@@ -1124,10 +1270,9 @@ void setup() {
   panel::keypadBegin();
   Serial.println(F("[keypad] ready: 1-3 speed, 0/D stop, A timer, B Wi-Fi, C info"));
 #endif
-#if USE_INA219
-  currentAvailable = ina219.begin();
-  Serial.printf("[telemetry] INA219 %s\n", currentAvailable ? "found" : "NOT found (current = null)");
-#endif
+  sens.current = ina219::begin();
+  if (sens.current) Serial.printf("[sensors] INA219 found at 0x%02X: current, battery voltage, resistance detection %s\n", ina219::addr, sens.resist ? "on" : "off");
+  else Serial.println(F("[sensors] no INA219 (current = null)"));
 
 #if USE_BATTERY
   analogSetPinAttenuation(PIN_BATTERY, ADC_11db);
@@ -1231,6 +1376,11 @@ void loop() {
     lastStepMs = now;
   }
 
+  static uint32_t lastFastMs = 0;
+  if (now - lastFastMs >= 100) {
+    fastTelemetry(now);
+    lastFastMs = now;
+  }
   if (now - lastTelemetryMs >= 1000) {
     updateTelemetry(now - lastTelemetryMs);
     lastTelemetryMs = now;

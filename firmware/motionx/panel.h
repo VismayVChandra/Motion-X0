@@ -182,6 +182,11 @@ static void render(uint32_t now, char *l1, char *l2) {
     snprintf(l2, n, "Charge battery");
     return;
   }
+  if (motor.fault == FAULT_OVERLOAD) {
+    snprintf(l1, n, "Resistance felt");
+    snprintf(l2, n, "Check, then 1-3");
+    return;
+  }
   if (motor.fault == FAULT_STALL) {
     snprintf(l1, n, "Motor blocked!");
     snprintf(l2, n, "Check, then 1-3");
@@ -221,7 +226,8 @@ static void render(uint32_t now, char *l1, char *l2) {
   }
   if (mode == MODE_INFO) {
     snprintf(l1, n, "FW %s App %s", FW_VERSION, appClientCount() ? "On" : "Off");
-    if (batteryAvailable) snprintf(l2, n, "Batt %.1fV %u%%", batteryV, batteryPercent(batteryV));
+    if (currentAvailable && batteryAvailable) snprintf(l2, n, "%.1fV %u%% %.2fA", batteryV, batteryPercent(batteryV), currentValue);
+    else if (batteryAvailable) snprintf(l2, n, "Batt %.1fV %u%%", batteryV, batteryPercent(batteryV));
     else if (rpmAvailable) snprintf(l2, n, "Speed: %.0f rpm", rpmValue);
     else snprintf(l2, n, "No speed sensor");
     return;

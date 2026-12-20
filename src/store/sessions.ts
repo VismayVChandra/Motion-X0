@@ -55,6 +55,9 @@ export function sanitizeRecord(raw: unknown): SessionRecord | null {
     comfort,
     note: typeof r.note === 'string' ? r.note.slice(0, MAX_NOTE_LENGTH) : '',
     prePain: typeof r.prePain === 'number' && Number.isInteger(r.prePain) && r.prePain >= 0 && r.prePain <= 10 ? r.prePain : null,
+    resistEvents: typeof r.resistEvents === 'number' && Number.isInteger(r.resistEvents) && r.resistEvents >= 0 ? Math.min(r.resistEvents, 999) : 0,
+    avgCurrent: typeof r.avgCurrent === 'number' && Number.isFinite(r.avgCurrent) && r.avgCurrent >= 0 && r.avgCurrent < 100 ? r.avgCurrent : null,
+    measured: r.measured === true,
   };
 }
 
